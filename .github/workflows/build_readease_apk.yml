@@ -187,7 +187,6 @@ jobs:
         run: |
           dart run flutter_launcher_icons || echo "Icon generation skipped; keeping default mipmap/ic_launcher"
           dart run flutter_native_splash:create || echo "Splash generation skipped"
-          dart run pdfrx:remove_wasm_modules || echo "WASM cleanup skipped"
 
       - name: Build Android Split APKs (smaller per ABI)
         working-directory: readease_build

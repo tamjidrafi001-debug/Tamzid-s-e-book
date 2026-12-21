@@ -74,7 +74,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     if (doc == null || _currentPage < 1 || _currentPage > doc.pages.length) return;
 
     try {
-      final pageText = await doc.pages[_currentPage - 1].loadText();
+      final pageText = await doc.pages[_currentPage - 1].loadStructuredText(ensureLoaded: true);
       final text = pageText.fullText.trim();
       if (!mounted) return;
       if (text.isEmpty) {
@@ -313,8 +313,6 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                     controller: _pdfController,
                     initialPageNumber: _currentPage,
                     params: PdfViewerParams(
-                      maxScale: 5.0,
-                      minScale: 0.8,
                       pagePaintCallbacks: [
                         _textSearcher.pageTextMatchPaintCallback,
                       ],

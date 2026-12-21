@@ -28,12 +28,12 @@ dependencies:
   wakelock_plus: ^1.2.10
 
   # PDF reader (paged & continuous scroll, zoom, search, page rendering)
-  pdfrx: ^1.0.99
+  pdfrx: ^3.8.1
 
   # Pure-Dart EPUB archive & XML parsing (no epubx image/archive conflict)
   archive: ">=3.6.0 <5.0.0"
   xml: ">=6.5.0 <8.0.0"
-  flutter_html: ^3.0.0
+  flutter_widget_from_html_core: ^0.18.0
 
   cupertino_icons: ^1.0.8
 

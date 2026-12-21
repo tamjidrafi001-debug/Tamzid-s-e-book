@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 
 import '../models/book.dart';
 import '../models/reader_settings.dart';
@@ -391,25 +391,14 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
                         horizontal: settings.epubHorizontalMargin,
                         vertical: 20,
                       ),
-                      child: Html(
-                        data: current.html,
-                        style: {
-                          'body': Style(
-                            color: textColor,
-                            fontFamily: settings.defaultFontFamily,
-                            fontSize: FontSize(settings.epubFontSize),
-                            lineHeight: LineHeight(settings.epubLineHeight),
-                            margin: Margins.zero,
-                          ),
-                          'p': Style(
-                            margin: Margins.only(bottom: 14),
-                          ),
-                          'h1, h2, h3': Style(
-                            color: textColor,
-                            fontWeight: FontWeight.w700,
-                            lineHeight: const LineHeight(1.35),
-                          ),
-                        },
+                      child: HtmlWidget(
+                        current.html,
+                        textStyle: TextStyle(
+                          color: textColor,
+                          fontFamily: settings.defaultFontFamily,
+                          fontSize: settings.epubFontSize,
+                          height: settings.epubLineHeight,
+                        ),
                       ),
                     ),
       bottomNavigationBar: _missing || _loading || _chapters.isEmpty
