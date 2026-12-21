@@ -30,15 +30,16 @@ dependencies:
   path: ^1.9.1
 
   # File picking & utilities
-  file_picker: ^8.1.7
+  file_picker: ">=8.1.7 <14.0.0"
   uuid: ^4.5.1
   wakelock_plus: ^1.2.10
 
   # PDF reader (paged & continuous scroll, zoom, search, page rendering)
   pdfrx: ^1.0.99
 
-  # EPUB parser & HTML rendering (Bengali HarfBuzz shaping via Flutter engine)
-  epubx: ^4.0.0
+  # Pure-Dart EPUB archive & XML parsing (no epubx image/archive conflict)
+  archive: ">=3.6.0 <5.0.0"
+  xml: ">=6.5.0 <8.0.0"
   flutter_html: ^3.0.0
 
   cupertino_icons: ^1.0.8
@@ -47,7 +48,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
-  flutter_launcher_icons: ^0.14.2
+  flutter_launcher_icons: ^0.14.3
   flutter_native_splash: ^2.4.4
 
 flutter:
@@ -76,7 +77,7 @@ flutter:
 
 # Run: dart run flutter_launcher_icons
 flutter_launcher_icons:
-  android: "launcher_icon"
+  android: true
   ios: true
   image_path: "assets/icon/readease_icon.png"
   adaptive_icon_background: "#0F5C5C"
@@ -105,7 +106,7 @@ flutter_native_splash:
     <application
         android:label="ReadEase"
         android:name="\${applicationName}"
-        android:icon="@mipmap/launcher_icon"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="false">
 
         <activity

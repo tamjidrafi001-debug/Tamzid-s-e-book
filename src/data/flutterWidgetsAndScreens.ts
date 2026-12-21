@@ -1070,24 +1070,18 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     language: 'dart',
     category: 'screens',
     descriptionBn: 'EPUB রিডার — TOC ড্রয়ার, ফন্ট/লাইন স্পেসিং/মার্জিন/ফন্ট ফ্যামিলি, সাদা/সেপিয়া/কালো থিম ও বাংলা যুক্তাক্ষর সাপোর্ট',
-    content: `import 'package:epubx/epubx.dart' as epub;
-import 'package:flutter/material.dart';
+    content: `import 'package:flutter/material.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/book.dart';
 import '../models/reader_settings.dart';
+import '../services/epub_parser_service.dart';
 import '../services/file_picker_service.dart';
 import '../services/providers.dart';
 import '../widgets/bookmark_sheet.dart';
 import '../widgets/missing_file_view.dart';
 import '../widgets/reader_toolbar.dart';
-
-class _ChapterData {
-  const _ChapterData({required this.title, required this.html});
-  final String title;
-  final String html;
-}
 
 class EpubReaderScreen extends ConsumerStatefulWidget {
   const EpubReaderScreen({
@@ -1107,7 +1101,7 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
   final _scrollController = ScrollController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  List<_ChapterData> _chapters = const [];
+  List<ParsedEpubChapter> _chapters = const [];
   int _chapterIndex = 0;
   bool _loading = true;
   bool _missing = false;
@@ -1133,28 +1127,7 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
 
     try {
       final bytes = await FilePickerService.instance.readBytes(widget.book.filePathOrUri);
-      final parsed = await epub.EpubReader.readBook(bytes);
-      final flat = <_ChapterData>[];
-
-      void flatten(List<epub.EpubChapter>? items) {
-        if (items == null) return;
-        for (final ch in items) {
-          final html = ch.HtmlContent ?? '';
-          if (html.trim().isNotEmpty) {
-            flat.add(
-              _ChapterData(
-                title: (ch.Title?.trim().isNotEmpty ?? false)
-                    ? ch.Title!.trim()
-                    : 'অধ্যায় \${flat.length + 1}',
-                html: html,
-              ),
-            );
-          }
-          flatten(ch.SubChapters);
-        }
-      }
-
-      flatten(parsed.Chapters);
+      final flat = EpubParserService.instance.parseChapters(bytes);
 
       if (!mounted) return;
       final safeIdx = flat.isEmpty ? 0 : _chapterIndex.clamp(0, flat.length - 1);

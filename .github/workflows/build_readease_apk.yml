@@ -128,11 +128,15 @@ jobs:
         working-directory: readease_build
         run: flutter pub get
 
+      - name: Run Flutter static check (warnings allowed)
+        working-directory: readease_build
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
       - name: Generate launcher icons & splash screen
         working-directory: readease_build
         run: |
-          dart run flutter_launcher_icons || true
-          dart run flutter_native_splash:create || true
+          dart run flutter_launcher_icons || echo "Icon generation skipped; keeping default mipmap/ic_launcher"
+          dart run flutter_native_splash:create || echo "Splash generation skipped"
 
       - name: Build Android APK (Release)
         working-directory: readease_build
