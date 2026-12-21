@@ -1,0 +1,6 @@
+{
+  "name": "ReadEase — Flutter E-Book Reader",
+  "description": "An offline-first Bengali and English PDF & EPUB reader workspace featuring a complete downloadable Flutter project (Riverpod, Hive, Material 3), Android/iOS build guides, and privacy policy draft.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
