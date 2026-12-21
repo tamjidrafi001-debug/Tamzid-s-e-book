@@ -40,6 +40,10 @@ class SettingsScreen extends ConsumerWidget {
           ),
           items: const [
             DropdownMenuItem(
+              value: 'SolaimanLipi',
+              child: Text('SolaimanLipi (বাংলা)'),
+            ),
+            DropdownMenuItem(
               value: 'NotoSansBengali',
               child: Text('Noto Sans Bengali'),
             ),
@@ -54,7 +58,22 @@ class SettingsScreen extends ConsumerWidget {
             }
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 18),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('অডিও পড়ার গতি (TTS)'),
+            Text(settings.ttsRate.toStringAsFixed(2)),
+          ],
+        ),
+        Slider(
+          value: settings.ttsRate,
+          min: 0.25,
+          max: 1.0,
+          divisions: 15,
+          onChanged: (v) => notifier.update(settings.copyWith(ttsRate: v)),
+        ),
+        const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('পড়ার সময় স্ক্রিন বন্ধ না হওয়া'),
@@ -80,7 +99,7 @@ class SettingsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'ReadEase সম্পূর্ণ অফলাইনে কাজ করে। কোনো বই, বুকমার্ক বা ব্যবহারের তথ্য কোনো সার্ভারে পাঠানো হয় না।',
+          'ReadEase সম্পূর্ণ অফলাইনে কাজ করে। কোনো বই, বুকমার্ক, হাইলাইট বা ব্যবহারের তথ্য কোনো সার্ভারে পাঠানো হয় না।',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
                 height: 1.55,

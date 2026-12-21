@@ -7,7 +7,9 @@ import 'package:pdfrx/pdfrx.dart';
 import '../models/book.dart';
 import '../services/file_picker_service.dart';
 import '../services/providers.dart';
+import '../services/tts_service.dart';
 import '../widgets/bookmark_sheet.dart';
+import '../widgets/highlight_sheet.dart';
 import '../widgets/missing_file_view.dart';
 import '../widgets/reader_toolbar.dart';
 
@@ -30,10 +32,12 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   late final PdfTextSearcher _textSearcher = PdfTextSearcher(_pdfController);
   final _searchController = TextEditingController();
 
+  PdfDocument? _document;
   Uint8List? _bytes;
   bool _loading = true;
   bool _missing = false;
   bool _showSearch = false;
+  bool _isSpeaking = false;
   int _currentPage = 1;
   int _totalPages = 1;
 
@@ -53,9 +57,45 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
 
   @override
   void dispose() {
+    TtsService.instance.stop();
     _textSearcher.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleTts() async {
+    if (_isSpeaking) {
+      await TtsService.instance.stop();
+      if (mounted) setState(() => _isSpeaking = false);
+      return;
+    }
+
+    final doc = _document;
+    if (doc == null || _currentPage < 1 || _currentPage > doc.pages.length) return;
+
+    try {
+      final pageText = await doc.pages[_currentPage - 1].loadStructuredText();
+      final text = pageText.fullText.trim();
+      if (!mounted) return;
+      if (text.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('এই পৃষ্ঠাটি স্ক্যান করা ছবি; পড়ার মতো টেক্সট পাওয়া যায়নি।'),
+          ),
+        );
+        return;
+      }
+      final rate = ref.read(settingsProvider).ttsRate;
+      setState(() => _isSpeaking = true);
+      await TtsService.instance.speak(text, rate: rate);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isSpeaking = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('অডিও চালু করতে সমস্যা হয়েছে।')),
+        );
+      }
+    }
   }
 
   Future<void> _loadFile() async {
@@ -136,6 +176,19 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     );
   }
 
+  void _openHighlights() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => HighlightSheet(
+        book: widget.book,
+        currentUnit: _currentPage,
+        currentLabel: 'পৃষ্ঠা $_currentPage',
+        onJumpToUnit: (page) => _pdfController.goToPage(pageNumber: page),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
@@ -162,6 +215,16 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
         actions: [
+          IconButton(
+            onPressed: _toggleTts,
+            icon: Icon(_isSpeaking ? Icons.stop_circle_outlined : Icons.volume_up_outlined),
+            tooltip: _isSpeaking ? 'অডিও বন্ধ করুন' : 'পড়ে শোনান',
+          ),
+          IconButton(
+            onPressed: _openHighlights,
+            icon: const Icon(Icons.edit_note_outlined),
+            tooltip: 'হাইলাইট ও নোট',
+          ),
           IconButton(
             onPressed: () {
               setState(() => _showSearch = !_showSearch);
@@ -256,11 +319,16 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                         _textSearcher.pageTextMatchPaintCallback,
                       ],
                       onViewerReady: (document, controller) {
+                        _document = document;
                         setState(() => _totalPages = document.pages.length);
                         _saveProgress(_currentPage, document.pages.length);
                       },
                       onPageChanged: (pageNumber) {
                         if (pageNumber == null) return;
+                        if (_isSpeaking) {
+                          TtsService.instance.stop();
+                          _isSpeaking = false;
+                        }
                         setState(() => _currentPage = pageNumber);
                         _saveProgress(pageNumber, _totalPages);
                       },

@@ -134,6 +134,7 @@ class Book {
     this.coverPath,
     this.totalUnits = 1,
     this.lastUnit = 0,
+    this.statusOverride,
     required this.lastOpenedAt,
     required this.addedAt,
   });
@@ -157,6 +158,9 @@ class Book {
 
   /// 1-based page for PDF, 0-based chapter index for EPUB.
   final int lastUnit;
+
+  /// Optional manual status override: 'unread', 'reading', or 'completed'.
+  final String? statusOverride;
   final DateTime lastOpenedAt;
   final DateTime addedAt;
 
@@ -168,6 +172,19 @@ class Book {
     return ((completed / totalUnits) * 100).clamp(0, 100);
   }
 
+  /// Returns 'unread', 'reading', or 'completed'.
+  String get readingStatus {
+    if (statusOverride == 'unread' ||
+        statusOverride == 'reading' ||
+        statusOverride == 'completed') {
+      return statusOverride!;
+    }
+    if (progressPercent >= 98) return 'completed';
+    final started = format == BookFormat.pdf ? lastUnit > 1 : lastUnit > 0;
+    if (started || progressPercent > 0) return 'reading';
+    return 'unread';
+  }
+
   Book copyWith({
     String? title,
     String? author,
@@ -177,6 +194,8 @@ class Book {
     String? coverPath,
     int? totalUnits,
     int? lastUnit,
+    String? statusOverride,
+    bool clearStatusOverride = false,
     DateTime? lastOpenedAt,
   }) {
     return Book(
@@ -190,6 +209,9 @@ class Book {
       coverPath: coverPath ?? this.coverPath,
       totalUnits: totalUnits ?? this.totalUnits,
       lastUnit: lastUnit ?? this.lastUnit,
+      statusOverride: clearStatusOverride
+          ? null
+          : (statusOverride ?? this.statusOverride),
       lastOpenedAt: lastOpenedAt ?? this.lastOpenedAt,
       addedAt: addedAt,
     );
@@ -214,6 +236,7 @@ class BookAdapter extends TypeAdapter<Book> {
       coverPath: fields['coverPath'] as String?,
       totalUnits: (fields['totalUnits'] as int?) ?? 1,
       lastUnit: (fields['lastUnit'] as int?) ?? 0,
+      statusOverride: fields['statusOverride'] as String?,
       lastOpenedAt: DateTime.fromMillisecondsSinceEpoch(
         (fields['lastOpenedAt'] as int?) ?? DateTime.now().millisecondsSinceEpoch,
       ),
@@ -236,6 +259,7 @@ class BookAdapter extends TypeAdapter<Book> {
       'coverPath': obj.coverPath,
       'totalUnits': obj.totalUnits,
       'lastUnit': obj.lastUnit,
+      'statusOverride': obj.statusOverride,
       'lastOpenedAt': obj.lastOpenedAt.millisecondsSinceEpoch,
       'addedAt': obj.addedAt.millisecondsSinceEpoch,
     });
@@ -322,7 +346,7 @@ class BookmarkAdapter extends TypeAdapter<Bookmark> {
 class ReaderSettings {
   const ReaderSettings({
     this.themeModeIndex = 0, // 0: system, 1: light, 2: dark
-    this.defaultFontFamily = 'NotoSansBengali',
+    this.defaultFontFamily = 'SolaimanLipi',
     this.keepScreenAwake = false,
     this.pdfInvertInDark = false,
     this.pdfContinuousScroll = false,
@@ -330,6 +354,7 @@ class ReaderSettings {
     this.epubFontSize = 18.0,
     this.epubLineHeight = 1.8,
     this.epubHorizontalMargin = 20.0,
+    this.ttsRate = 0.5,
   });
 
   final int themeModeIndex;
@@ -341,6 +366,7 @@ class ReaderSettings {
   final double epubFontSize;
   final double epubLineHeight;
   final double epubHorizontalMargin;
+  final double ttsRate;
 
   ReaderSettings copyWith({
     int? themeModeIndex,
@@ -352,6 +378,7 @@ class ReaderSettings {
     double? epubFontSize,
     double? epubLineHeight,
     double? epubHorizontalMargin,
+    double? ttsRate,
   }) {
     return ReaderSettings(
       themeModeIndex: themeModeIndex ?? this.themeModeIndex,
@@ -363,6 +390,7 @@ class ReaderSettings {
       epubFontSize: epubFontSize ?? this.epubFontSize,
       epubLineHeight: epubLineHeight ?? this.epubLineHeight,
       epubHorizontalMargin: epubHorizontalMargin ?? this.epubHorizontalMargin,
+      ttsRate: ttsRate ?? this.ttsRate,
     );
   }
 
@@ -376,6 +404,7 @@ class ReaderSettings {
         'epubFontSize': epubFontSize,
         'epubLineHeight': epubLineHeight,
         'epubHorizontalMargin': epubHorizontalMargin,
+        'ttsRate': ttsRate,
       };
 
   factory ReaderSettings.fromMap(Map<dynamic, dynamic> map) {
@@ -387,7 +416,7 @@ class ReaderSettings {
 
     return ReaderSettings(
       themeModeIndex: (map['themeModeIndex'] as int?) ?? 0,
-      defaultFontFamily: (map['defaultFontFamily'] as String?) ?? 'NotoSansBengali',
+      defaultFontFamily: (map['defaultFontFamily'] as String?) ?? 'SolaimanLipi',
       keepScreenAwake: (map['keepScreenAwake'] as bool?) ?? false,
       pdfInvertInDark: (map['pdfInvertInDark'] as bool?) ?? false,
       pdfContinuousScroll: (map['pdfContinuousScroll'] as bool?) ?? false,
@@ -395,6 +424,7 @@ class ReaderSettings {
       epubFontSize: (map['epubFontSize'] as num?)?.toDouble() ?? 18.0,
       epubLineHeight: (map['epubLineHeight'] as num?)?.toDouble() ?? 1.8,
       epubHorizontalMargin: (map['epubHorizontalMargin'] as num?)?.toDouble() ?? 20.0,
+      ttsRate: (map['ttsRate'] as num?)?.toDouble() ?? 0.5,
     );
   }
 }
@@ -408,6 +438,7 @@ class ReaderSettings {
     content: `import 'package:hive_flutter/hive_flutter.dart';
 import '../models/book.dart';
 import '../models/bookmark.dart';
+import '../models/highlight.dart';
 import '../models/reader_settings.dart';
 
 class StorageService {
@@ -416,11 +447,13 @@ class StorageService {
 
   static const _booksBoxName = 'books_box';
   static const _bookmarksBoxName = 'bookmarks_box';
+  static const _highlightsBoxName = 'highlights_box';
   static const _settingsBoxName = 'settings_box';
   static const _settingsKey = 'global_settings';
 
   late Box<Book> _booksBox;
   late Box<Bookmark> _bookmarksBox;
+  late Box<Highlight> _highlightsBox;
   late Box<dynamic> _settingsBox;
 
   Future<void> init() async {
@@ -431,9 +464,13 @@ class StorageService {
     if (!Hive.isAdapterRegistered(2)) {
       Hive.registerAdapter(BookmarkAdapter());
     }
+    if (!Hive.isAdapterRegistered(3)) {
+      Hive.registerAdapter(HighlightAdapter());
+    }
 
     _booksBox = await Hive.openBox<Book>(_booksBoxName);
     _bookmarksBox = await Hive.openBox<Bookmark>(_bookmarksBoxName);
+    _highlightsBox = await Hive.openBox<Highlight>(_highlightsBoxName);
     _settingsBox = await Hive.openBox<dynamic>(_settingsBoxName);
   }
 
@@ -464,6 +501,25 @@ class StorageService {
         .map((b) => b.id)
         .toList();
     await _bookmarksBox.deleteAll(keysToRemove);
+  }
+
+  List<Highlight> getAllHighlights() {
+    final list = _highlightsBox.values.toList();
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
+
+  Future<void> saveHighlight(Highlight highlight) =>
+      _highlightsBox.put(highlight.id, highlight);
+
+  Future<void> deleteHighlight(String id) => _highlightsBox.delete(id);
+
+  Future<void> deleteHighlightsForBook(String bookId) async {
+    final keysToRemove = _highlightsBox.values
+        .where((h) => h.bookId == bookId)
+        .map((h) => h.id)
+        .toList();
+    await _highlightsBox.deleteAll(keysToRemove);
   }
 
   ReaderSettings loadSettings() {
@@ -704,6 +760,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/book.dart';
 import '../models/bookmark.dart';
+import '../models/highlight.dart';
 import '../models/reader_settings.dart';
 import 'file_picker_service.dart';
 import 'pdf_cover_service.dart';
@@ -807,6 +864,18 @@ class LibraryNotifier extends StateNotifier<List<Book>> {
     refresh();
   }
 
+  Future<void> setStatusOverride(String bookId, String? statusOverride) async {
+    final idx = state.indexWhere((b) => b.id == bookId);
+    if (idx == -1) return;
+
+    final updated = state[idx].copyWith(
+      statusOverride: statusOverride,
+      clearStatusOverride: statusOverride == null,
+    );
+    await StorageService.instance.saveBook(updated);
+    refresh();
+  }
+
   Future<void> removeBook(Book book) async {
     await FilePickerService.instance.releaseUriPermissionIfNeeded(book.filePathOrUri);
     if (book.coverPath != null) {
@@ -816,6 +885,7 @@ class LibraryNotifier extends StateNotifier<List<Book>> {
       } catch (_) {}
     }
     await StorageService.instance.deleteBookmarksForBook(book.id);
+    await StorageService.instance.deleteHighlightsForBook(book.id);
     await StorageService.instance.deleteBook(book.id);
     refresh();
   }
@@ -870,6 +940,164 @@ class SettingsNotifier extends StateNotifier<ReaderSettings> {
   Future<void> update(ReaderSettings next) async {
     state = next;
     await StorageService.instance.saveSettings(next);
+  }
+}
+
+final highlightsProvider =
+    StateNotifierProvider<HighlightsNotifier, List<Highlight>>((ref) {
+  return HighlightsNotifier();
+});
+
+class HighlightsNotifier extends StateNotifier<List<Highlight>> {
+  HighlightsNotifier() : super(StorageService.instance.getAllHighlights());
+
+  void refresh() {
+    state = StorageService.instance.getAllHighlights();
+  }
+
+  Future<void> addHighlight({
+    required Book book,
+    required int unitIndex,
+    required String unitLabel,
+    required String quote,
+    String colorKey = 'yellow',
+    String? note,
+  }) async {
+    final item = Highlight(
+      id: _uuid.v4(),
+      bookId: book.id,
+      bookTitle: book.title,
+      format: book.format,
+      unitIndex: unitIndex,
+      unitLabel: unitLabel,
+      quote: quote,
+      note: note,
+      colorKey: colorKey,
+      createdAt: DateTime.now(),
+    );
+    await StorageService.instance.saveHighlight(item);
+    refresh();
+  }
+
+  Future<void> deleteHighlight(String id) async {
+    await StorageService.instance.deleteHighlight(id);
+    refresh();
+  }
+}
+`,
+  },
+  {
+    path: 'lib/models/highlight.dart',
+    language: 'dart',
+    category: 'models',
+    descriptionBn: 'হাইলাইট ও নোট মডেল এবং ম্যানুয়াল Hive TypeAdapter (typeId: 3)',
+    content: `import 'package:hive/hive.dart';
+import 'book.dart';
+
+class Highlight {
+  const Highlight({
+    required this.id,
+    required this.bookId,
+    required this.bookTitle,
+    required this.format,
+    required this.unitIndex,
+    required this.unitLabel,
+    required this.quote,
+    this.note,
+    this.colorKey = 'yellow',
+    required this.createdAt,
+  });
+
+  final String id;
+  final String bookId;
+  final String bookTitle;
+  final BookFormat format;
+  final int unitIndex;
+  final String unitLabel;
+  final String quote;
+  final String? note;
+  final String colorKey; // yellow, teal, rose
+  final DateTime createdAt;
+}
+
+class HighlightAdapter extends TypeAdapter<Highlight> {
+  @override
+  final int typeId = 3;
+
+  @override
+  Highlight read(BinaryReader reader) {
+    final fields = reader.readMap().cast<String, dynamic>();
+    return Highlight(
+      id: fields['id'] as String,
+      bookId: fields['bookId'] as String,
+      bookTitle: fields['bookTitle'] as String,
+      format: fields['format'] == 'epub' ? BookFormat.epub : BookFormat.pdf,
+      unitIndex: (fields['unitIndex'] as int?) ?? 1,
+      unitLabel: (fields['unitLabel'] as String?) ?? '',
+      quote: (fields['quote'] as String?) ?? '',
+      note: fields['note'] as String?,
+      colorKey: (fields['colorKey'] as String?) ?? 'yellow',
+      createdAt: DateTime.fromMillisecondsSinceEpoch(
+        (fields['createdAt'] as int?) ?? DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+  }
+
+  @override
+  void write(BinaryWriter writer, Highlight obj) {
+    writer.writeMap({
+      'id': obj.id,
+      'bookId': obj.bookId,
+      'bookTitle': obj.bookTitle,
+      'format': obj.format.name,
+      'unitIndex': obj.unitIndex,
+      'unitLabel': obj.unitLabel,
+      'quote': obj.quote,
+      'note': obj.note,
+      'colorKey': obj.colorKey,
+      'createdAt': obj.createdAt.millisecondsSinceEpoch,
+    });
+  }
+}
+`,
+  },
+  {
+    path: 'lib/services/tts_service.dart',
+    language: 'dart',
+    category: 'services',
+    descriptionBn: 'flutter_tts অডিও রিডার সার্ভিস — বাংলা ও ইংরেজি টেক্সট পড়ে শোনানোর সাপোর্ট',
+    content: `import 'package:flutter_tts/flutter_tts.dart';
+
+class TtsService {
+  TtsService._();
+  static final TtsService instance = TtsService._();
+
+  final FlutterTts _tts = FlutterTts();
+  bool _initialized = false;
+
+  Future<void> _ensureInit() async {
+    if (_initialized) return;
+    _initialized = true;
+    await _tts.awaitSpeakCompletion(false);
+  }
+
+  Future<void> speak(String rawText, {double rate = 0.5}) async {
+    await _ensureInit();
+    final cleaned = rawText
+        .replaceAll(RegExp(r'<[^>]+>'), ' ')
+        .replaceAll(RegExp(r'\\s+'), ' ')
+        .trim();
+    if (cleaned.isEmpty) return;
+
+    final hasBengali = RegExp(r'[\\u0980-\\u09FF]').hasMatch(cleaned);
+    await _tts.setLanguage(hasBengali ? 'bn-BD' : 'en-US');
+    await _tts.setSpeechRate(rate.clamp(0.25, 1.0));
+    await _tts.stop();
+    await _tts.speak(cleaned);
+  }
+
+  Future<void> stop() async {
+    await _tts.stop();
   }
 }
 `,

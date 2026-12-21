@@ -3,7 +3,7 @@ enum EpubThemePreset { white, sepia, black }
 class ReaderSettings {
   const ReaderSettings({
     this.themeModeIndex = 0, // 0: system, 1: light, 2: dark
-    this.defaultFontFamily = 'NotoSansBengali',
+    this.defaultFontFamily = 'SolaimanLipi',
     this.keepScreenAwake = false,
     this.pdfInvertInDark = false,
     this.pdfContinuousScroll = false,
@@ -11,6 +11,7 @@ class ReaderSettings {
     this.epubFontSize = 18.0,
     this.epubLineHeight = 1.8,
     this.epubHorizontalMargin = 20.0,
+    this.ttsRate = 0.5,
   });
 
   final int themeModeIndex;
@@ -22,6 +23,7 @@ class ReaderSettings {
   final double epubFontSize;
   final double epubLineHeight;
   final double epubHorizontalMargin;
+  final double ttsRate;
 
   ReaderSettings copyWith({
     int? themeModeIndex,
@@ -33,6 +35,7 @@ class ReaderSettings {
     double? epubFontSize,
     double? epubLineHeight,
     double? epubHorizontalMargin,
+    double? ttsRate,
   }) {
     return ReaderSettings(
       themeModeIndex: themeModeIndex ?? this.themeModeIndex,
@@ -44,6 +47,7 @@ class ReaderSettings {
       epubFontSize: epubFontSize ?? this.epubFontSize,
       epubLineHeight: epubLineHeight ?? this.epubLineHeight,
       epubHorizontalMargin: epubHorizontalMargin ?? this.epubHorizontalMargin,
+      ttsRate: ttsRate ?? this.ttsRate,
     );
   }
 
@@ -57,6 +61,7 @@ class ReaderSettings {
         'epubFontSize': epubFontSize,
         'epubLineHeight': epubLineHeight,
         'epubHorizontalMargin': epubHorizontalMargin,
+        'ttsRate': ttsRate,
       };
 
   factory ReaderSettings.fromMap(Map<dynamic, dynamic> map) {
@@ -68,7 +73,7 @@ class ReaderSettings {
 
     return ReaderSettings(
       themeModeIndex: (map['themeModeIndex'] as int?) ?? 0,
-      defaultFontFamily: (map['defaultFontFamily'] as String?) ?? 'NotoSansBengali',
+      defaultFontFamily: (map['defaultFontFamily'] as String?) ?? 'SolaimanLipi',
       keepScreenAwake: (map['keepScreenAwake'] as bool?) ?? false,
       pdfInvertInDark: (map['pdfInvertInDark'] as bool?) ?? false,
       pdfContinuousScroll: (map['pdfContinuousScroll'] as bool?) ?? false,
@@ -76,6 +81,7 @@ class ReaderSettings {
       epubFontSize: (map['epubFontSize'] as num?)?.toDouble() ?? 18.0,
       epubLineHeight: (map['epubLineHeight'] as num?)?.toDouble() ?? 1.8,
       epubHorizontalMargin: (map['epubHorizontalMargin'] as num?)?.toDouble() ?? 20.0,
+      ttsRate: (map['ttsRate'] as num?)?.toDouble() ?? 0.5,
     );
   }
 }

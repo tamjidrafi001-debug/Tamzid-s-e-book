@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/book.dart';
 import '../models/bookmark.dart';
+import '../models/highlight.dart';
 import '../models/reader_settings.dart';
 import 'file_picker_service.dart';
 import 'pdf_cover_service.dart';
@@ -109,6 +110,18 @@ class LibraryNotifier extends StateNotifier<List<Book>> {
     refresh();
   }
 
+  Future<void> setStatusOverride(String bookId, String? statusOverride) async {
+    final idx = state.indexWhere((b) => b.id == bookId);
+    if (idx == -1) return;
+
+    final updated = state[idx].copyWith(
+      statusOverride: statusOverride,
+      clearStatusOverride: statusOverride == null,
+    );
+    await StorageService.instance.saveBook(updated);
+    refresh();
+  }
+
   Future<void> removeBook(Book book) async {
     await FilePickerService.instance.releaseUriPermissionIfNeeded(book.filePathOrUri);
     if (book.coverPath != null) {
@@ -118,6 +131,7 @@ class LibraryNotifier extends StateNotifier<List<Book>> {
       } catch (_) {}
     }
     await StorageService.instance.deleteBookmarksForBook(book.id);
+    await StorageService.instance.deleteHighlightsForBook(book.id);
     await StorageService.instance.deleteBook(book.id);
     refresh();
   }
@@ -172,5 +186,47 @@ class SettingsNotifier extends StateNotifier<ReaderSettings> {
   Future<void> update(ReaderSettings next) async {
     state = next;
     await StorageService.instance.saveSettings(next);
+  }
+}
+
+final highlightsProvider =
+    StateNotifierProvider<HighlightsNotifier, List<Highlight>>((ref) {
+  return HighlightsNotifier();
+});
+
+class HighlightsNotifier extends StateNotifier<List<Highlight>> {
+  HighlightsNotifier() : super(StorageService.instance.getAllHighlights());
+
+  void refresh() {
+    state = StorageService.instance.getAllHighlights();
+  }
+
+  Future<void> addHighlight({
+    required Book book,
+    required int unitIndex,
+    required String unitLabel,
+    required String quote,
+    String colorKey = 'yellow',
+    String? note,
+  }) async {
+    final item = Highlight(
+      id: _uuid.v4(),
+      bookId: book.id,
+      bookTitle: book.title,
+      format: book.format,
+      unitIndex: unitIndex,
+      unitLabel: unitLabel,
+      quote: quote,
+      note: note,
+      colorKey: colorKey,
+      createdAt: DateTime.now(),
+    );
+    await StorageService.instance.saveHighlight(item);
+    refresh();
+  }
+
+  Future<void> deleteHighlight(String id) async {
+    await StorageService.instance.deleteHighlight(id);
+    refresh();
   }
 }

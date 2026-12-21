@@ -335,6 +335,208 @@ class _BookmarkSheetState extends ConsumerState<BookmarkSheet> {
 `,
   },
   {
+    path: 'lib/widgets/highlight_sheet.dart',
+    language: 'dart',
+    category: 'widgets',
+    descriptionBn: 'টেক্সট হাইলাইট ও নোট সংরক্ষণ, দেখা ও মুছে ফেলার বটম শিট',
+    content: `import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/book.dart';
+import '../services/providers.dart';
+
+class HighlightSheet extends ConsumerStatefulWidget {
+  const HighlightSheet({
+    super.key,
+    required this.book,
+    required this.currentUnit,
+    required this.currentLabel,
+    required this.onJumpToUnit,
+  });
+
+  final Book book;
+  final int currentUnit;
+  final String currentLabel;
+  final ValueChanged<int> onJumpToUnit;
+
+  @override
+  ConsumerState<HighlightSheet> createState() => _HighlightSheetState();
+}
+
+class _HighlightSheetState extends ConsumerState<HighlightSheet> {
+  final _quoteController = TextEditingController();
+  final _noteController = TextEditingController();
+  String _selectedColor = 'yellow';
+
+  @override
+  void dispose() {
+    _quoteController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  static Color swatchColor(String key) {
+    return switch (key) {
+      'teal' => const Color(0xFF0F766E),
+      'rose' => const Color(0xFFBE123C),
+      _ => const Color(0xFFCA8A04),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final highlights = ref
+        .watch(highlightsProvider)
+        .where((h) => h.bookId == widget.book.id)
+        .toList();
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 16,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'হাইলাইট ও নোট — \${widget.currentLabel}',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _quoteController,
+              maxLines: 3,
+              minLines: 2,
+              decoration: const InputDecoration(
+                hintText: 'গুরুত্বপূর্ণ লাইন বা উদ্ধৃতি লিখুন / পেস্ট করুন',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _noteController,
+              decoration: const InputDecoration(
+                hintText: 'সংক্ষিপ্ত নোট লিখুন (ঐচ্ছিক)',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Text('রং:'),
+                const SizedBox(width: 10),
+                for (final key in ['yellow', 'teal', 'rose'])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: InkWell(
+                      onTap: () => setState(() => _selectedColor = key),
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: swatchColor(key),
+                          shape: BoxShape.circle,
+                          border: _selectedColor == key
+                              ? Border.all(
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                  width: 2.5,
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                FilledButton.icon(
+                  onPressed: () async {
+                    final quote = _quoteController.text.trim();
+                    if (quote.isEmpty) return;
+                    await ref.read(highlightsProvider.notifier).addHighlight(
+                          book: widget.book,
+                          unitIndex: widget.currentUnit,
+                          unitLabel: widget.currentLabel,
+                          quote: quote,
+                          colorKey: _selectedColor,
+                          note: _noteController.text.trim().isEmpty
+                              ? null
+                              : _noteController.text.trim(),
+                        );
+                    _quoteController.clear();
+                    _noteController.clear();
+                  },
+                  icon: const Icon(Icons.edit_note_outlined),
+                  label: const Text('সংরক্ষণ'),
+                ),
+              ],
+            ),
+            const Divider(height: 28),
+            if (highlights.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  'এই বইয়ে এখনো কোনো হাইলাইট বা নোট নেই।',
+                  textAlign: TextAlign.center,
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: highlights.length,
+                  itemBuilder: (context, index) {
+                    final h = highlights[index];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Container(
+                        width: 4,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: swatchColor(h.colorKey),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                      title: Text(
+                        h.quote,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        h.note != null ? '\${h.unitLabel} · \${h.note}' : h.unitLabel,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: () {
+                        Navigator.pop(context);
+                        widget.onJumpToUnit(h.unitIndex);
+                      },
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => ref
+                            .read(highlightsProvider.notifier)
+                            .deleteHighlight(h.id),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+`,
+  },
+  {
     path: 'lib/widgets/reader_toolbar.dart',
     language: 'dart',
     category: 'widgets',
@@ -511,6 +713,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _tabIndex = 0;
+  String _statusFilter = 'all'; // all, reading, unread, completed
   bool _picking = false;
 
   Future<void> _pickBook() async {
@@ -574,6 +777,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _showBookActions(Book book) {
+    final notifier = ref.read(libraryProvider.notifier);
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -591,11 +795,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             const Divider(height: 1),
             ListTile(
+              leading: const Icon(Icons.menu_book_outlined),
+              title: const Text('চলমান হিসেবে চিহ্নিত করুন'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await notifier.setStatusOverride(book.id, 'reading');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.check_circle_outline),
+              title: const Text('পড়া শেষ হিসেবে চিহ্নিত করুন'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await notifier.setStatusOverride(book.id, 'completed');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.radio_button_unchecked),
+              title: const Text('অপঠিত হিসেবে চিহ্নিত করুন'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await notifier.setStatusOverride(book.id, 'unread');
+              },
+            ),
+            const Divider(height: 1),
+            ListTile(
               leading: const Icon(Icons.folder_open_outlined),
               title: const Text('ফাইল পুনরায় লিংক করুন'),
               onTap: () async {
                 Navigator.pop(ctx);
-                await ref.read(libraryProvider.notifier).relinkBookFile(book.id);
+                await notifier.relinkBookFile(book.id);
               },
             ),
             ListTile(
@@ -606,7 +835,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               onTap: () async {
                 Navigator.pop(ctx);
-                await ref.read(libraryProvider.notifier).removeBook(book);
+                await notifier.removeBook(book);
               },
             ),
           ],
@@ -624,6 +853,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       2 => const SettingsScreen(),
       _ => _LibraryGridBody(
           books: books,
+          statusFilter: _statusFilter,
+          onStatusFilterChanged: (next) => setState(() => _statusFilter = next),
           onPickBook: _pickBook,
           onOpenBook: _openBook,
           onLongPressBook: _showBookActions,
@@ -634,7 +865,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       appBar: AppBar(
         title: Text(
           switch (_tabIndex) {
-            1 => 'বুকমার্ক',
+            1 => 'বুকমার্ক ও নোট',
             2 => 'সেটিংস',
             _ => 'ReadEase',
           },
@@ -685,12 +916,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 class _LibraryGridBody extends StatelessWidget {
   const _LibraryGridBody({
     required this.books,
+    required this.statusFilter,
+    required this.onStatusFilterChanged,
     required this.onPickBook,
     required this.onOpenBook,
     required this.onLongPressBook,
   });
 
   final List<Book> books;
+  final String statusFilter;
+  final ValueChanged<String> onStatusFilterChanged;
   final VoidCallback onPickBook;
   final ValueChanged<Book> onOpenBook;
   final ValueChanged<Book> onLongPressBook;
@@ -735,36 +970,58 @@ class _LibraryGridBody extends StatelessWidget {
       );
     }
 
+    final readingCount = books.where((b) => b.readingStatus == 'reading').length;
+    final unreadCount = books.where((b) => b.readingStatus == 'unread').length;
+    final completedCount = books.where((b) => b.readingStatus == 'completed').length;
+
+    final filtered = statusFilter == 'all'
+        ? books
+        : books.where((b) => b.readingStatus == statusFilter).toList();
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'সাম্প্রতিক বই (\${books.length})',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<String>(
+              segments: [
+                ButtonSegment(value: 'all', label: Text('সবগুলো (\${books.length})')),
+                ButtonSegment(value: 'reading', label: Text('চলমান (\$readingCount)')),
+                ButtonSegment(value: 'unread', label: Text('অপঠিত (\$unreadCount)')),
+                ButtonSegment(value: 'completed', label: Text('পড়া শেষ (\$completedCount)')),
+              ],
+              selected: {statusFilter},
+              onSelectionChanged: (set) => onStatusFilterChanged(set.first),
+            ),
           ),
           const SizedBox(height: 14),
           Expanded(
-            child: GridView.builder(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 190,
-                childAspectRatio: 0.62,
-                crossAxisSpacing: 14,
-                mainAxisSpacing: 18,
-              ),
-              itemCount: books.length,
-              itemBuilder: (context, index) {
-                final book = books[index];
-                return BookCard(
-                  book: book,
-                  onTap: () => onOpenBook(book),
-                  onLongPress: () => onLongPressBook(book),
-                );
-              },
-            ),
+            child: filtered.isEmpty
+                ? Center(
+                    child: Text(
+                      'এই তালিকায় কোনো বই নেই।',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  )
+                : GridView.builder(
+                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 190,
+                      childAspectRatio: 0.62,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 18,
+                    ),
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final book = filtered[index];
+                      return BookCard(
+                        book: book,
+                        onTap: () => onOpenBook(book),
+                        onLongPress: () => onLongPressBook(book),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -787,7 +1044,9 @@ import 'package:pdfrx/pdfrx.dart';
 import '../models/book.dart';
 import '../services/file_picker_service.dart';
 import '../services/providers.dart';
+import '../services/tts_service.dart';
 import '../widgets/bookmark_sheet.dart';
+import '../widgets/highlight_sheet.dart';
 import '../widgets/missing_file_view.dart';
 import '../widgets/reader_toolbar.dart';
 
@@ -810,10 +1069,12 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   late final PdfTextSearcher _textSearcher = PdfTextSearcher(_pdfController);
   final _searchController = TextEditingController();
 
+  PdfDocument? _document;
   Uint8List? _bytes;
   bool _loading = true;
   bool _missing = false;
   bool _showSearch = false;
+  bool _isSpeaking = false;
   int _currentPage = 1;
   int _totalPages = 1;
 
@@ -833,9 +1094,45 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
 
   @override
   void dispose() {
+    TtsService.instance.stop();
     _textSearcher.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleTts() async {
+    if (_isSpeaking) {
+      await TtsService.instance.stop();
+      if (mounted) setState(() => _isSpeaking = false);
+      return;
+    }
+
+    final doc = _document;
+    if (doc == null || _currentPage < 1 || _currentPage > doc.pages.length) return;
+
+    try {
+      final pageText = await doc.pages[_currentPage - 1].loadStructuredText();
+      final text = pageText.fullText.trim();
+      if (!mounted) return;
+      if (text.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('এই পৃষ্ঠাটি স্ক্যান করা ছবি; পড়ার মতো টেক্সট পাওয়া যায়নি।'),
+          ),
+        );
+        return;
+      }
+      final rate = ref.read(settingsProvider).ttsRate;
+      setState(() => _isSpeaking = true);
+      await TtsService.instance.speak(text, rate: rate);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isSpeaking = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('অডিও চালু করতে সমস্যা হয়েছে।')),
+        );
+      }
+    }
   }
 
   Future<void> _loadFile() async {
@@ -916,6 +1213,19 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     );
   }
 
+  void _openHighlights() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => HighlightSheet(
+        book: widget.book,
+        currentUnit: _currentPage,
+        currentLabel: 'পৃষ্ঠা \$_currentPage',
+        onJumpToUnit: (page) => _pdfController.goToPage(pageNumber: page),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
@@ -942,6 +1252,16 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
         actions: [
+          IconButton(
+            onPressed: _toggleTts,
+            icon: Icon(_isSpeaking ? Icons.stop_circle_outlined : Icons.volume_up_outlined),
+            tooltip: _isSpeaking ? 'অডিও বন্ধ করুন' : 'পড়ে শোনান',
+          ),
+          IconButton(
+            onPressed: _openHighlights,
+            icon: const Icon(Icons.edit_note_outlined),
+            tooltip: 'হাইলাইট ও নোট',
+          ),
           IconButton(
             onPressed: () {
               setState(() => _showSearch = !_showSearch);
@@ -1036,11 +1356,16 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                         _textSearcher.pageTextMatchPaintCallback,
                       ],
                       onViewerReady: (document, controller) {
+                        _document = document;
                         setState(() => _totalPages = document.pages.length);
                         _saveProgress(_currentPage, document.pages.length);
                       },
                       onPageChanged: (pageNumber) {
                         if (pageNumber == null) return;
+                        if (_isSpeaking) {
+                          TtsService.instance.stop();
+                          _isSpeaking = false;
+                        }
                         setState(() => _currentPage = pageNumber);
                         _saveProgress(pageNumber, _totalPages);
                       },
@@ -1079,7 +1404,9 @@ import '../models/reader_settings.dart';
 import '../services/epub_parser_service.dart';
 import '../services/file_picker_service.dart';
 import '../services/providers.dart';
+import '../services/tts_service.dart';
 import '../widgets/bookmark_sheet.dart';
+import '../widgets/highlight_sheet.dart';
 import '../widgets/missing_file_view.dart';
 import '../widgets/reader_toolbar.dart';
 
@@ -1105,6 +1432,7 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
   int _chapterIndex = 0;
   bool _loading = true;
   bool _missing = false;
+  bool _isSpeaking = false;
 
   @override
   void initState() {
@@ -1115,8 +1443,22 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
 
   @override
   void dispose() {
+    TtsService.instance.stop();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleTts() async {
+    if (_isSpeaking) {
+      await TtsService.instance.stop();
+      if (mounted) setState(() => _isSpeaking = false);
+      return;
+    }
+    if (_chapters.isEmpty) return;
+    final html = _chapters[_chapterIndex].html;
+    final rate = ref.read(settingsProvider).ttsRate;
+    setState(() => _isSpeaking = true);
+    await TtsService.instance.speak(html, rate: rate);
   }
 
   Future<void> _loadEpub() async {
@@ -1152,6 +1494,10 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
 
   void _goToChapter(int index) {
     if (_chapters.isEmpty) return;
+    if (_isSpeaking) {
+      TtsService.instance.stop();
+      _isSpeaking = false;
+    }
     final clamped = index.clamp(0, _chapters.length - 1);
     setState(() => _chapterIndex = clamped);
     if (_scrollController.hasClients) {
@@ -1173,7 +1519,7 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
           final notifier = ref.read(settingsProvider.notifier);
 
           return SafeArea(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1242,6 +1588,20 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
                     onChanged: (v) =>
                         notifier.update(s.copyWith(epubHorizontalMargin: v)),
                   ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('অডিও পড়ার গতি (TTS)'),
+                      Text(s.ttsRate.toStringAsFixed(2)),
+                    ],
+                  ),
+                  Slider(
+                    value: s.ttsRate,
+                    min: 0.25,
+                    max: 1.0,
+                    divisions: 15,
+                    onChanged: (v) => notifier.update(s.copyWith(ttsRate: v)),
+                  ),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
                     value: s.defaultFontFamily,
@@ -1251,6 +1611,10 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
                       isDense: true,
                     ),
                     items: const [
+                      DropdownMenuItem(
+                        value: 'SolaimanLipi',
+                        child: Text('SolaimanLipi (বাংলা)'),
+                      ),
                       DropdownMenuItem(
                         value: 'NotoSansBengali',
                         child: Text('Noto Sans Bengali'),
@@ -1290,6 +1654,21 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
     );
   }
 
+  void _openHighlights() {
+    final chapterTitle =
+        _chapters.isNotEmpty ? _chapters[_chapterIndex].title : 'অধ্যায় \${_chapterIndex + 1}';
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => HighlightSheet(
+        book: widget.book,
+        currentUnit: _chapterIndex,
+        currentLabel: chapterTitle,
+        onJumpToUnit: _goToChapter,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
@@ -1314,6 +1693,16 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          IconButton(
+            onPressed: _toggleTts,
+            icon: Icon(_isSpeaking ? Icons.stop_circle_outlined : Icons.volume_up_outlined),
+            tooltip: _isSpeaking ? 'অডিও বন্ধ করুন' : 'পড়ে শোনান',
+          ),
+          IconButton(
+            onPressed: _openHighlights,
+            icon: const Icon(Icons.edit_note_outlined),
+            tooltip: 'হাইলাইট ও নোট',
+          ),
           IconButton(
             onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
             icon: const Icon(Icons.toc),
@@ -1441,67 +1830,152 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
     path: 'lib/screens/bookmarks_screen.dart',
     language: 'dart',
     category: 'screens',
-    descriptionBn: 'সকল বইয়ের বুকমার্ক তালিকা ও মুছে ফেলার স্ক্রিন',
+    descriptionBn: 'সকল বইয়ের বুকমার্ক ও হাইলাইট/নোট তালিকা এবং মুছে ফেলার স্ক্রিন',
     content: `import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/book.dart';
 import '../services/providers.dart';
 
-class BookmarksScreen extends ConsumerWidget {
+class BookmarksScreen extends ConsumerStatefulWidget {
   const BookmarksScreen({super.key, required this.onOpenBook});
 
   final ValueChanged<Book> onOpenBook;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BookmarksScreen> createState() => _BookmarksScreenState();
+}
+
+class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
+  int _mode = 0; // 0: bookmarks, 1: highlights
+
+  static Color _swatchColor(String key) {
+    return switch (key) {
+      'teal' => const Color(0xFF0F766E),
+      'rose' => const Color(0xFFBE123C),
+      _ => const Color(0xFFCA8A04),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final bookmarks = ref.watch(bookmarksProvider);
+    final highlights = ref.watch(highlightsProvider);
     final books = ref.watch(libraryProvider);
 
-    if (bookmarks.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'এখনো কোনো বুকমার্ক সংরক্ষণ করা হয়নি। বই পড়ার সময় বুকমার্ক আইকনে ট্যাপ করে যোগ করুন।',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.55),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<int>(
+              segments: [
+                ButtonSegment(value: 0, label: Text('বুকমার্ক (\${bookmarks.length})')),
+                ButtonSegment(value: 1, label: Text('হাইলাইট ও নোট (\${highlights.length})')),
+              ],
+              selected: {_mode},
+              onSelectionChanged: (set) => setState(() => _mode = set.first),
+            ),
           ),
         ),
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: bookmarks.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
-      itemBuilder: (context, index) {
-        final bm = bookmarks[index];
-        return ListTile(
-          leading: Icon(
-            bm.format == BookFormat.pdf
-                ? Icons.picture_as_pdf_outlined
-                : Icons.menu_book_outlined,
-          ),
-          title: Text(bm.bookTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            bm.note != null ? '\${bm.label} — \${bm.note}' : bm.label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          onTap: () {
-            final match = books.where((b) => b.id == bm.bookId).firstOrNull;
-            if (match != null) {
-              onOpenBook(match.copyWith(lastUnit: bm.unitIndex));
-            }
-          },
-          trailing: IconButton(
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () =>
-                ref.read(bookmarksProvider.notifier).deleteBookmark(bm.id),
-          ),
-        );
-      },
+        Expanded(
+          child: _mode == 0
+              ? bookmarks.isEmpty
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'এখনো কোনো বুকমার্ক সংরক্ষণ করা হয়নি। বই পড়ার সময় বুকমার্ক আইকনে ট্যাপ করে যোগ করুন।',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: bookmarks.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final bm = bookmarks[index];
+                        return ListTile(
+                          leading: Icon(
+                            bm.format == BookFormat.pdf
+                                ? Icons.picture_as_pdf_outlined
+                                : Icons.menu_book_outlined,
+                          ),
+                          title: Text(bm.bookTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(
+                            bm.note != null ? '\${bm.label} — \${bm.note}' : bm.label,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () {
+                            final match = books.where((b) => b.id == bm.bookId).firstOrNull;
+                            if (match != null) {
+                              widget.onOpenBook(match.copyWith(lastUnit: bm.unitIndex));
+                            }
+                          },
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () =>
+                                ref.read(bookmarksProvider.notifier).deleteBookmark(bm.id),
+                          ),
+                        );
+                      },
+                    )
+              : highlights.isEmpty
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'এখনো কোনো হাইলাইট বা নোট নেই। পড়ার সময় নোট আইকনে ট্যাপ করে যোগ করুন।',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: highlights.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final h = highlights[index];
+                        return ListTile(
+                          leading: Container(
+                            width: 4,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: _swatchColor(h.colorKey),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                          title: Text(
+                            h.quote,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            h.note != null
+                                ? '\${h.bookTitle} · \${h.unitLabel} — \${h.note}'
+                                : '\${h.bookTitle} · \${h.unitLabel}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () {
+                            final match = books.where((b) => b.id == h.bookId).firstOrNull;
+                            if (match != null) {
+                              widget.onOpenBook(match.copyWith(lastUnit: h.unitIndex));
+                            }
+                          },
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () =>
+                                ref.read(highlightsProvider.notifier).deleteHighlight(h.id),
+                          ),
+                        );
+                      },
+                    ),
+        ),
+      ],
     );
   }
 }
@@ -1511,7 +1985,7 @@ class BookmarksScreen extends ConsumerWidget {
     path: 'lib/screens/settings_screen.dart',
     language: 'dart',
     category: 'screens',
-    descriptionBn: 'গ্লোবাল সেটিংস — থিম মোড, ডিফল্ট বাংলা ফন্ট, স্ক্রিন বন্ধ না হওয়া ও প্রাইভেসি তথ্য',
+    descriptionBn: 'গ্লোবাল সেটিংস — থিম মোড, SolaimanLipi ডিফল্ট বাংলা ফন্ট, TTS গতি, স্ক্রিন বন্ধ না হওয়া ও প্রাইভেসি তথ্য',
     content: `import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -1554,6 +2028,10 @@ class SettingsScreen extends ConsumerWidget {
           ),
           items: const [
             DropdownMenuItem(
+              value: 'SolaimanLipi',
+              child: Text('SolaimanLipi (বাংলা)'),
+            ),
+            DropdownMenuItem(
               value: 'NotoSansBengali',
               child: Text('Noto Sans Bengali'),
             ),
@@ -1568,7 +2046,22 @@ class SettingsScreen extends ConsumerWidget {
             }
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 18),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('অডিও পড়ার গতি (TTS)'),
+            Text(settings.ttsRate.toStringAsFixed(2)),
+          ],
+        ),
+        Slider(
+          value: settings.ttsRate,
+          min: 0.25,
+          max: 1.0,
+          divisions: 15,
+          onChanged: (v) => notifier.update(settings.copyWith(ttsRate: v)),
+        ),
+        const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('পড়ার সময় স্ক্রিন বন্ধ না হওয়া'),
@@ -1594,7 +2087,7 @@ class SettingsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'ReadEase সম্পূর্ণ অফলাইনে কাজ করে। কোনো বই, বুকমার্ক বা ব্যবহারের তথ্য কোনো সার্ভারে পাঠানো হয় না।',
+          'ReadEase সম্পূর্ণ অফলাইনে কাজ করে। কোনো বই, বুকমার্ক, হাইলাইট বা ব্যবহারের তথ্য কোনো সার্ভারে পাঠানো হয় না।',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
                 height: 1.55,

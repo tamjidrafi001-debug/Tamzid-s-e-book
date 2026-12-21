@@ -4,17 +4,22 @@ import {
   ChevronLeft,
   ChevronRight,
   Contrast,
+  Highlighter,
   Layers,
   Minus,
   Plus,
   Search,
+  Square,
   Trash2,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   BookRecord,
   BookmarkRecord,
+  HighlightColor,
+  HighlightRecord,
   PdfSearchHit,
   ReaderSettings,
 } from '../types';
@@ -24,6 +29,7 @@ import {
   searchPdfText,
 } from '../services/pdfService';
 import { toBengaliDigits } from '../services/storage';
+import { speakTextChunks, type TtsController } from '../services/ttsService';
 
 interface PdfReaderViewProps {
   book: BookRecord;
@@ -32,12 +38,27 @@ interface PdfReaderViewProps {
   settings: ReaderSettings;
   isDarkTheme: boolean;
   bookmarks: BookmarkRecord[];
+  highlights: HighlightRecord[];
   onClose: () => void;
   onProgressChange: (page: number, totalPages: number) => void;
   onUpdateSettings: (next: ReaderSettings) => void;
   onAddBookmark: (unitIndex: number, label: string, note?: string) => void;
   onDeleteBookmark: (id: string) => void;
+  onAddHighlight: (
+    unitIndex: number,
+    unitLabel: string,
+    quote: string,
+    color: HighlightColor,
+    note?: string
+  ) => void;
+  onDeleteHighlight: (id: string) => void;
 }
+
+const SWATCH_CLASS: Record<HighlightColor, string> = {
+  yellow: 'bg-amber-200/75 dark:bg-amber-500/25',
+  teal: 'bg-teal-200/75 dark:bg-teal-500/25',
+  rose: 'bg-rose-200/75 dark:bg-rose-500/25',
+};
 
 function ContinuousPdfPage({
   pdfDoc,
@@ -122,11 +143,14 @@ export function PdfReaderView({
   settings,
   isDarkTheme,
   bookmarks,
+  highlights,
   onClose,
   onProgressChange,
   onUpdateSettings,
   onAddBookmark,
   onDeleteBookmark,
+  onAddHighlight,
+  onDeleteHighlight,
 }: PdfReaderViewProps) {
   const totalPages = pdfDoc.numPages;
   const [currentPage, setCurrentPage] = useState(
@@ -138,21 +162,44 @@ export function PdfReaderView({
   const [searching, setSearching] = useState(false);
   const [searchHits, setSearchHits] = useState<PdfSearchHit[]>([]);
   const [showBookmarks, setShowBookmarks] = useState(false);
+  const [showHighlights, setShowHighlights] = useState(false);
   const [bookmarkNote, setBookmarkNote] = useState('');
+  const [hlQuote, setHlQuote] = useState('');
+  const [hlNote, setHlNote] = useState('');
+  const [hlColor, setHlColor] = useState<HighlightColor>('yellow');
   const [jumpInput, setJumpInput] = useState(String(currentPage));
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [ttsMessage, setTtsMessage] = useState<string | null>(null);
 
   const singleCanvasRef = useRef<HTMLCanvasElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const ttsRef = useRef<TtsController | null>(null);
 
   const invertColors = isDarkTheme && settings.pdfInvertInDark;
   const isContinuous = settings.pdfScrollMode === 'continuous';
   const bookBookmarks = bookmarks.filter((b) => b.bookId === book.id);
+  const bookHighlights = highlights.filter((h) => h.bookId === book.id);
+
+  const stopTts = useCallback(() => {
+    ttsRef.current?.stop();
+    ttsRef.current = null;
+    setIsSpeaking(false);
+  }, []);
+
+  useEffect(() => {
+    return () => stopTts();
+  }, [stopTts]);
 
   // Sync progress to parent storage
   useEffect(() => {
     setJumpInput(String(currentPage));
     onProgressChange(currentPage, totalPages);
   }, [currentPage, totalPages, onProgressChange]);
+
+  // Stop speech when page changes
+  useEffect(() => {
+    stopTts();
+  }, [currentPage, stopTts]);
 
   // Render single page mode
   useEffect(() => {
@@ -166,7 +213,6 @@ export function PdfReaderView({
     };
   }, [pdfDoc, currentPage, scale, isContinuous]);
 
-  // Ctrl + wheel zoom support
   const handleWheel = (e: React.WheelEvent) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
@@ -190,7 +236,6 @@ export function PdfReaderView({
     [totalPages, isContinuous]
   );
 
-  // Initial scroll to saved page in continuous mode
   useEffect(() => {
     if (isContinuous && initialPage > 1 && scrollContainerRef.current) {
       const timer = setTimeout(() => {
@@ -202,6 +247,40 @@ export function PdfReaderView({
       return () => clearTimeout(timer);
     }
   }, [isContinuous, initialPage]);
+
+  const handleToggleTts = async () => {
+    if (isSpeaking) {
+      stopTts();
+      return;
+    }
+    setTtsMessage(null);
+    try {
+      const page = await pdfDoc.getPage(currentPage);
+      const content = await page.getTextContent();
+      const text = content.items
+        .map((item) => ('str' in item ? item.str : ''))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      page.cleanup();
+
+      if (!text) {
+        setTtsMessage('এই PDF পৃষ্ঠাটি স্ক্যান করা ছবি — কোনো পড়াযোগ্য টেক্সট নেই।');
+        return;
+      }
+
+      ttsRef.current = speakTextChunks(text, settings.ttsRate, {
+        onStart: () => setIsSpeaking(true),
+        onEnd: () => setIsSpeaking(false),
+        onError: (msg) => {
+          setIsSpeaking(false);
+          setTtsMessage(msg);
+        },
+      });
+    } catch {
+      setTtsMessage('এই পৃষ্ঠার টেক্সট পড়া যায়নি।');
+    }
+  };
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -230,11 +309,14 @@ export function PdfReaderView({
   return (
     <div className="flex h-screen flex-col bg-[#F1F3F5] dark:bg-[#0B0E11]">
       {/* Top reader toolbar */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#E4E7EC] bg-white px-3 dark:border-[#272F38] dark:bg-[#161B20] md:px-5">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[#E4E7EC] bg-white px-3 dark:border-[#272F38] dark:bg-[#161B20] md:px-5">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              stopTts();
+              onClose();
+            }}
             aria-label="লাইব্রেরিতে ফিরুন"
             className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-[#111827] hover:bg-[#F3F5F7] dark:text-[#F2F5F7] dark:hover:bg-[#222A33]"
           >
@@ -248,6 +330,24 @@ export function PdfReaderView({
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
+            onClick={handleToggleTts}
+            title={isSpeaking ? 'অডিও বন্ধ করুন' : 'পৃষ্ঠাটি পড়ে শোনান (TTS)'}
+            className={`flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              isSpeaking
+                ? 'bg-[#0F5C5C] text-white dark:bg-[#4BB3AC] dark:text-[#0B1414]'
+                : 'text-[#526071] hover:bg-[#F3F5F7] dark:text-[#9BA7B4] dark:hover:bg-[#222A33]'
+            }`}
+          >
+            {isSpeaking ? (
+              <Square className="h-3.5 w-3.5 fill-current" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
+            )}
+            <span className="hidden sm:inline">{isSpeaking ? 'থামান' : 'শুনুন'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() =>
               onUpdateSettings({
                 ...settings,
@@ -255,16 +355,13 @@ export function PdfReaderView({
               })
             }
             title={isContinuous ? 'পেজ মোডে যান' : 'কন্টিনিউয়াস স্ক্রল মোড'}
-            className={`flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg transition-colors ${
               isContinuous
                 ? 'bg-[#E8F3F2] text-[#0F5C5C] dark:bg-[#173332] dark:text-[#4BB3AC]'
                 : 'text-[#526071] hover:bg-[#F3F5F7] dark:text-[#9BA7B4] dark:hover:bg-[#222A33]'
             }`}
           >
             <Layers className="h-4 w-4" />
-            <span className="hidden sm:inline">
-              {isContinuous ? 'স্ক্রল মোড' : 'পেজ মোড'}
-            </span>
           </button>
 
           <button
@@ -288,8 +385,26 @@ export function PdfReaderView({
           <button
             type="button"
             onClick={() => {
+              setShowHighlights((v) => !v);
+              setShowSearch(false);
+              setShowBookmarks(false);
+            }}
+            aria-label="হাইলাইট ও নোট"
+            className={`flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg transition-colors ${
+              showHighlights
+                ? 'bg-[#E8F3F2] text-[#0F5C5C] dark:bg-[#173332] dark:text-[#4BB3AC]'
+                : 'text-[#526071] hover:bg-[#F3F5F7] dark:text-[#9BA7B4] dark:hover:bg-[#222A33]'
+            }`}
+          >
+            <Highlighter className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setShowSearch((v) => !v);
               setShowBookmarks(false);
+              setShowHighlights(false);
             }}
             aria-label="সার্চ"
             className={`flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg transition-colors ${
@@ -306,6 +421,7 @@ export function PdfReaderView({
             onClick={() => {
               setShowBookmarks((v) => !v);
               setShowSearch(false);
+              setShowHighlights(false);
             }}
             aria-label="বুকমার্ক"
             className={`flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg transition-colors ${
@@ -318,6 +434,15 @@ export function PdfReaderView({
           </button>
         </div>
       </header>
+
+      {ttsMessage && (
+        <div className="flex items-center justify-between border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          <span>{ttsMessage}</span>
+          <button type="button" onClick={() => setTtsMessage(null)}>
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Main content area + optional side panel */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -350,6 +475,120 @@ export function PdfReaderView({
             </div>
           )}
         </div>
+
+        {/* Highlights & Notes Drawer */}
+        {showHighlights && (
+          <aside className="absolute right-0 top-0 bottom-0 z-20 flex w-80 max-w-full flex-col border-l border-[#E4E7EC] bg-white shadow-xl dark:border-[#272F38] dark:bg-[#161B20]">
+            <div className="flex items-center justify-between border-b border-[#E4E7EC] px-4 py-3 dark:border-[#272F38]">
+              <h2 className="text-sm font-semibold text-[#111827] dark:text-[#F2F5F7]">
+                হাইলাইট ও নোট (পৃষ্ঠা {toBengaliDigits(currentPage)})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowHighlights(false)}
+                className="rounded-md p-1 text-[#526071] hover:bg-[#F3F5F7] dark:text-[#9BA7B4]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2.5 border-b border-[#E4E7EC] p-3 dark:border-[#272F38]">
+              <textarea
+                rows={2}
+                value={hlQuote}
+                onChange={(e) => setHlQuote(e.target.value)}
+                placeholder="গুরুত্বপূর্ণ লাইন/উদ্ধৃতি লিখুন..."
+                className="w-full resize-none rounded-lg border border-[#D4D9E0] bg-white px-3 py-2 text-xs text-[#111827] focus:border-[#0F5C5C] focus:outline-none dark:border-[#323C47] dark:bg-[#12161B] dark:text-[#F2F5F7]"
+              />
+              <input
+                type="text"
+                value={hlNote}
+                onChange={(e) => setHlNote(e.target.value)}
+                placeholder="ঐচ্ছিক নোট..."
+                className="w-full rounded-lg border border-[#D4D9E0] bg-white px-3 py-2 text-xs text-[#111827] focus:border-[#0F5C5C] focus:outline-none dark:border-[#323C47] dark:bg-[#12161B] dark:text-[#F2F5F7]"
+              />
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  {(['yellow', 'teal', 'rose'] as const).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-label={c}
+                      onClick={() => setHlColor(c)}
+                      className={`h-6 w-6 rounded-full border ${
+                        c === 'yellow'
+                          ? 'bg-amber-300 border-amber-500'
+                          : c === 'teal'
+                            ? 'bg-teal-300 border-teal-500'
+                            : 'bg-rose-300 border-rose-500'
+                      } ${hlColor === c ? 'ring-2 ring-offset-1 ring-[#0F5C5C]' : ''}`}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={!hlQuote.trim()}
+                  onClick={() => {
+                    onAddHighlight(
+                      currentPage,
+                      `পৃষ্ঠা ${toBengaliDigits(currentPage)}`,
+                      hlQuote.trim(),
+                      hlColor,
+                      hlNote.trim() || undefined
+                    );
+                    setHlQuote('');
+                    setHlNote('');
+                  }}
+                  className="rounded-lg bg-[#0F5C5C] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 dark:bg-[#4BB3AC] dark:text-[#0B1414]"
+                >
+                  সংরক্ষণ
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto p-3">
+              {bookHighlights.length === 0 ? (
+                <p className="py-6 text-center text-xs text-[#526071] dark:text-[#9BA7B4]">
+                  এখনো কোনো হাইলাইট নেই।
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {bookHighlights.map((hl) => (
+                    <div
+                      key={hl.id}
+                      className="rounded-lg border border-[#E4E7EC] p-2.5 dark:border-[#272F38]"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => goToPage(hl.unitIndex)}
+                          className="text-xs font-semibold text-[#0F5C5C] dark:text-[#4BB3AC]"
+                        >
+                          {hl.unitLabel}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteHighlight(hl.id)}
+                          className="text-[#526071] hover:text-red-500 dark:text-[#9BA7B4]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <p
+                        className={`mt-1.5 rounded px-2 py-1 text-xs leading-relaxed text-[#111827] dark:text-[#F2F5F7] ${SWATCH_CLASS[hl.color]}`}
+                      >
+                        &ldquo;{hl.quote}&rdquo;
+                      </p>
+                      {hl.note && (
+                        <p className="mt-1 text-xs text-[#526071] dark:text-[#9BA7B4]">
+                          {hl.note}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
 
         {/* Search Drawer */}
         {showSearch && (

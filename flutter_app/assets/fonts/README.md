@@ -1,7 +1,8 @@
 # Bengali Font Assets Setup
 
-Download the static TTF files from Google Fonts and place them in `assets/fonts/`:
+Place the static TTF files in `assets/fonts/`:
 
+- `SolaimanLipi.ttf` (Default reading font)
 - `NotoSansBengali-Regular.ttf`
 - `NotoSansBengali-Medium.ttf`
 - `NotoSansBengali-SemiBold.ttf`
@@ -11,8 +12,6 @@ Download the static TTF files from Google Fonts and place them in `assets/fonts/
 
 ## Why Static TTF?
 Flutter's HarfBuzz text shaper renders Bengali conjuncts (যুক্তাক্ষর যেমন: ক্ষ, জ্ঞ, ত্ত, ন্ত্র, স্থ্য) accurately across Android and iOS when using static weight TTFs declared in `pubspec.yaml`.
-
-Alternatively, you can bundle **SolaimanLipi.ttf** and add a matching family entry under `flutter.fonts` in `pubspec.yaml`.
 
 ## App Icon & Splash Assets
 Place these PNG files in `assets/icon/` (you can download them directly from ReadEase's **রিলিজ ও পলিসি** tab):

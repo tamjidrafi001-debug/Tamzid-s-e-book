@@ -1,6 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Note: Deliberately NO INTERNET permission. ReadEase works 100% offline. -->
 
+    <!-- Required on Android 11+ (API 30+) so flutter_tts can discover device TTS engines -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:label="ReadEase"
         android:name="${applicationName}"

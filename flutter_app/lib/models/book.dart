@@ -14,6 +14,7 @@ class Book {
     this.coverPath,
     this.totalUnits = 1,
     this.lastUnit = 0,
+    this.statusOverride,
     required this.lastOpenedAt,
     required this.addedAt,
   });
@@ -37,6 +38,9 @@ class Book {
 
   /// 1-based page for PDF, 0-based chapter index for EPUB.
   final int lastUnit;
+
+  /// Optional manual status override: 'unread', 'reading', or 'completed'.
+  final String? statusOverride;
   final DateTime lastOpenedAt;
   final DateTime addedAt;
 
@@ -48,6 +52,19 @@ class Book {
     return ((completed / totalUnits) * 100).clamp(0, 100);
   }
 
+  /// Returns 'unread', 'reading', or 'completed'.
+  String get readingStatus {
+    if (statusOverride == 'unread' ||
+        statusOverride == 'reading' ||
+        statusOverride == 'completed') {
+      return statusOverride!;
+    }
+    if (progressPercent >= 98) return 'completed';
+    final started = format == BookFormat.pdf ? lastUnit > 1 : lastUnit > 0;
+    if (started || progressPercent > 0) return 'reading';
+    return 'unread';
+  }
+
   Book copyWith({
     String? title,
     String? author,
@@ -57,6 +74,8 @@ class Book {
     String? coverPath,
     int? totalUnits,
     int? lastUnit,
+    String? statusOverride,
+    bool clearStatusOverride = false,
     DateTime? lastOpenedAt,
   }) {
     return Book(
@@ -70,6 +89,9 @@ class Book {
       coverPath: coverPath ?? this.coverPath,
       totalUnits: totalUnits ?? this.totalUnits,
       lastUnit: lastUnit ?? this.lastUnit,
+      statusOverride: clearStatusOverride
+          ? null
+          : (statusOverride ?? this.statusOverride),
       lastOpenedAt: lastOpenedAt ?? this.lastOpenedAt,
       addedAt: addedAt,
     );
@@ -94,6 +116,7 @@ class BookAdapter extends TypeAdapter<Book> {
       coverPath: fields['coverPath'] as String?,
       totalUnits: (fields['totalUnits'] as int?) ?? 1,
       lastUnit: (fields['lastUnit'] as int?) ?? 0,
+      statusOverride: fields['statusOverride'] as String?,
       lastOpenedAt: DateTime.fromMillisecondsSinceEpoch(
         (fields['lastOpenedAt'] as int?) ?? DateTime.now().millisecondsSinceEpoch,
       ),
@@ -116,6 +139,7 @@ class BookAdapter extends TypeAdapter<Book> {
       'coverPath': obj.coverPath,
       'totalUnits': obj.totalUnits,
       'lastUnit': obj.lastUnit,
+      'statusOverride': obj.statusOverride,
       'lastOpenedAt': obj.lastOpenedAt.millisecondsSinceEpoch,
       'addedAt': obj.addedAt.millisecondsSinceEpoch,
     });

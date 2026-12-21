@@ -19,6 +19,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _tabIndex = 0;
+  String _statusFilter = 'all'; // all, reading, unread, completed
   bool _picking = false;
 
   Future<void> _pickBook() async {
@@ -82,6 +83,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _showBookActions(Book book) {
+    final notifier = ref.read(libraryProvider.notifier);
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -99,11 +101,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             const Divider(height: 1),
             ListTile(
+              leading: const Icon(Icons.menu_book_outlined),
+              title: const Text('চলমান হিসেবে চিহ্নিত করুন'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await notifier.setStatusOverride(book.id, 'reading');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.check_circle_outline),
+              title: const Text('পড়া শেষ হিসেবে চিহ্নিত করুন'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await notifier.setStatusOverride(book.id, 'completed');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.radio_button_unchecked),
+              title: const Text('অপঠিত হিসেবে চিহ্নিত করুন'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await notifier.setStatusOverride(book.id, 'unread');
+              },
+            ),
+            const Divider(height: 1),
+            ListTile(
               leading: const Icon(Icons.folder_open_outlined),
               title: const Text('ফাইল পুনরায় লিংক করুন'),
               onTap: () async {
                 Navigator.pop(ctx);
-                await ref.read(libraryProvider.notifier).relinkBookFile(book.id);
+                await notifier.relinkBookFile(book.id);
               },
             ),
             ListTile(
@@ -114,7 +141,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               onTap: () async {
                 Navigator.pop(ctx);
-                await ref.read(libraryProvider.notifier).removeBook(book);
+                await notifier.removeBook(book);
               },
             ),
           ],
@@ -132,6 +159,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       2 => const SettingsScreen(),
       _ => _LibraryGridBody(
           books: books,
+          statusFilter: _statusFilter,
+          onStatusFilterChanged: (next) => setState(() => _statusFilter = next),
           onPickBook: _pickBook,
           onOpenBook: _openBook,
           onLongPressBook: _showBookActions,
@@ -142,7 +171,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       appBar: AppBar(
         title: Text(
           switch (_tabIndex) {
-            1 => 'বুকমার্ক',
+            1 => 'বুকমার্ক ও নোট',
             2 => 'সেটিংস',
             _ => 'ReadEase',
           },
@@ -193,12 +222,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 class _LibraryGridBody extends StatelessWidget {
   const _LibraryGridBody({
     required this.books,
+    required this.statusFilter,
+    required this.onStatusFilterChanged,
     required this.onPickBook,
     required this.onOpenBook,
     required this.onLongPressBook,
   });
 
   final List<Book> books;
+  final String statusFilter;
+  final ValueChanged<String> onStatusFilterChanged;
   final VoidCallback onPickBook;
   final ValueChanged<Book> onOpenBook;
   final ValueChanged<Book> onLongPressBook;
@@ -243,36 +276,58 @@ class _LibraryGridBody extends StatelessWidget {
       );
     }
 
+    final readingCount = books.where((b) => b.readingStatus == 'reading').length;
+    final unreadCount = books.where((b) => b.readingStatus == 'unread').length;
+    final completedCount = books.where((b) => b.readingStatus == 'completed').length;
+
+    final filtered = statusFilter == 'all'
+        ? books
+        : books.where((b) => b.readingStatus == statusFilter).toList();
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'সাম্প্রতিক বই (${books.length})',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<String>(
+              segments: [
+                ButtonSegment(value: 'all', label: Text('সবগুলো (${books.length})')),
+                ButtonSegment(value: 'reading', label: Text('চলমান ($readingCount)')),
+                ButtonSegment(value: 'unread', label: Text('অপঠিত ($unreadCount)')),
+                ButtonSegment(value: 'completed', label: Text('পড়া শেষ ($completedCount)')),
+              ],
+              selected: {statusFilter},
+              onSelectionChanged: (set) => onStatusFilterChanged(set.first),
+            ),
           ),
           const SizedBox(height: 14),
           Expanded(
-            child: GridView.builder(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 190,
-                childAspectRatio: 0.62,
-                crossAxisSpacing: 14,
-                mainAxisSpacing: 18,
-              ),
-              itemCount: books.length,
-              itemBuilder: (context, index) {
-                final book = books[index];
-                return BookCard(
-                  book: book,
-                  onTap: () => onOpenBook(book),
-                  onLongPress: () => onLongPressBook(book),
-                );
-              },
-            ),
+            child: filtered.isEmpty
+                ? Center(
+                    child: Text(
+                      'এই তালিকায় কোনো বই নেই।',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  )
+                : GridView.builder(
+                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 190,
+                      childAspectRatio: 0.62,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 18,
+                    ),
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final book = filtered[index];
+                      return BookCard(
+                        book: book,
+                        onTap: () => onOpenBook(book),
+                        onLongPress: () => onLongPressBook(book),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

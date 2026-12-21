@@ -29,8 +29,9 @@ dependencies:
   path_provider: ^2.1.5
   path: ^1.9.1
 
-  # File picking & utilities
+  # File picking, audio TTS & utilities
   file_picker: ">=8.1.7 <11.0.0"
+  flutter_tts: ^4.2.5
   uuid: ^4.5.1
   wakelock_plus: ^1.2.10
 
@@ -58,6 +59,10 @@ flutter:
     - assets/icon/
 
   fonts:
+    - family: SolaimanLipi
+      fonts:
+        - asset: assets/fonts/SolaimanLipi.ttf
+          weight: 400
     - family: NotoSansBengali
       fonts:
         - asset: assets/fonts/NotoSansBengali-Regular.ttf
@@ -102,6 +107,13 @@ flutter_native_splash:
     descriptionBn: 'Android ম্যানিফেস্ট — কোনো ইন্টারনেট পারমিশন নেই (১০০% অফলাইন প্রাইভেসি)',
     content: `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Note: Deliberately NO INTERNET permission. ReadEase works 100% offline. -->
+
+    <!-- Required on Android 11+ (API 30+) so flutter_tts can discover device TTS engines -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application
         android:label="ReadEase"
@@ -373,11 +385,12 @@ class MainActivity : FlutterActivity() {
     path: 'assets/fonts/README.md',
     language: 'markdown',
     category: 'assets',
-    descriptionBn: 'Noto Sans Bengali ও Noto Serif Bengali ফন্ট যুক্ত করার নির্দেশিকা',
+    descriptionBn: 'SolaimanLipi, Noto Sans Bengali ও Noto Serif Bengali ফন্ট যুক্ত করার নির্দেশিকা',
     content: `# Bengali Font Assets Setup
 
-Download the static TTF files from Google Fonts and place them in \`assets/fonts/\`:
+Place the static TTF files in \`assets/fonts/\`:
 
+- \`SolaimanLipi.ttf\` (Default reading font)
 - \`NotoSansBengali-Regular.ttf\`
 - \`NotoSansBengali-Medium.ttf\`
 - \`NotoSansBengali-SemiBold.ttf\`
@@ -387,8 +400,6 @@ Download the static TTF files from Google Fonts and place them in \`assets/fonts
 
 ## Why Static TTF?
 Flutter's HarfBuzz text shaper renders Bengali conjuncts (যুক্তাক্ষর যেমন: ক্ষ, জ্ঞ, ত্ত, ন্ত্র, স্থ্য) accurately across Android and iOS when using static weight TTFs declared in \`pubspec.yaml\`.
-
-Alternatively, you can bundle **SolaimanLipi.ttf** and add a matching family entry under \`flutter.fonts\` in \`pubspec.yaml\`.
 
 ## App Icon & Splash Assets
 Place these PNG files in \`assets/icon/\` (you can download them directly from ReadEase's **রিলিজ ও পলিসি** tab):
@@ -407,7 +418,7 @@ dart run flutter_native_splash:create
     path: '.github/workflows/build_release.yml',
     language: 'yaml',
     category: 'config',
-    descriptionBn: 'GitHub Actions — push বা manual ক্লিকেই স্বয়ংক্রিয়ভাবে Android APK ও AAB বিল্ড করে ডাউনলোডের ব্যবস্থা করে',
+    descriptionBn: 'GitHub Actions — প্রতি push-এ ছোট split-per-abi APK ও AAB বিল্ড করে স্বয়ংক্রিয়ভাবে GitHub Release প্রকাশ করে',
     content: `name: Build & Release ReadEase APK
 
 on:
@@ -440,65 +451,28 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Generate icon & splash assets if missing
-        run: |
-          mkdir -p assets/icon assets/fonts
-          python3 - <<'PY'
-          import os, struct, zlib
-          def make_png(path, w, h, bg, fg):
-              if os.path.exists(path):
-                  return
-              rows = []
-              for y in range(h):
-                  row = bytearray([0])
-                  for x in range(w):
-                      cx, cy = abs(x - w/2), abs(y - h/2)
-                      in_book = (cx < w*0.26 and cy < h*0.18) and (cx > w*0.015 or cy > h*0.15)
-                      in_border = in_book and (cx > w*0.22 or cy > h*0.14 or cx < w*0.04)
-                      row.extend(fg if in_border else bg)
-                  rows.append(bytes(row))
-              raw = zlib.compress(b''.join(rows), 9)
-              def chunk(t, d):
-                  return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
-              with open(path, 'wb') as f:
-                  f.write(b'\\x89PNG\\r\\n\\x1a\\n')
-                  f.write(chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)))
-                  f.write(chunk(b'IDAT', raw))
-                  f.write(chunk(b'IEND', b''))
-          teal = (15, 92, 92, 255)
-          white = (255, 255, 255, 255)
-          trans = (0, 0, 0, 0)
-          make_png('assets/icon/readease_icon.png', 512, 512, teal, white)
-          make_png('assets/icon/readease_icon_foreground.png', 512, 512, trans, white)
-          make_png('assets/icon/readease_splash.png', 512, 512, teal, white)
-          PY
-
       - name: Download Bengali fonts if missing
         run: |
           mkdir -p assets/fonts
           download_font() {
             local file="$1" url="$2"
             if [ ! -s "$file" ]; then
-              curl -fsSL "$url" -o "$file" || true
+              curl -fsSL -L "$url" -o "$file" || rm -f "$file"
             fi
           }
-          download_font assets/fonts/NotoSansBengali-Regular.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSansBengali/NotoSansBengali-Regular.ttf"
-          download_font assets/fonts/NotoSansBengali-Medium.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSansBengali/NotoSansBengali-Medium.ttf"
-          download_font assets/fonts/NotoSansBengali-SemiBold.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSansBengali/NotoSansBengali-SemiBold.ttf"
-          download_font assets/fonts/NotoSansBengali-Bold.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSansBengali/NotoSansBengali-Bold.ttf"
-          download_font assets/fonts/NotoSerifBengali-Regular.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSerifBengali/NotoSerifBengali-Regular.ttf"
-          download_font assets/fonts/NotoSerifBengali-Bold.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSerifBengali/NotoSerifBengali-Bold.ttf"
+          download_font assets/fonts/SolaimanLipi.ttf "https://raw.githubusercontent.com/shiftenterdev/bangla-font/master/SolaimanLipi.ttf"
+          download_font assets/fonts/NotoSansBengali-Regular.ttf "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansBengali/NotoSansBengali-Regular.ttf"
+          download_font assets/fonts/NotoSansBengali-Medium.ttf "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansBengali/NotoSansBengali-Medium.ttf"
+          download_font assets/fonts/NotoSansBengali-SemiBold.ttf "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansBengali/NotoSansBengali-SemiBold.ttf"
+          download_font assets/fonts/NotoSansBengali-Bold.ttf "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansBengali/NotoSansBengali-Bold.ttf"
+          download_font assets/fonts/NotoSerifBengali-Regular.ttf "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSerifBengali/NotoSerifBengali-Regular.ttf"
+          download_font assets/fonts/NotoSerifBengali-Bold.ttf "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSerifBengali/NotoSerifBengali-Bold.ttf"
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Generate launcher icons & splash screen
-        run: |
-          dart run flutter_launcher_icons || true
-          dart run flutter_native_splash:create || true
-
-      - name: Build Android APK (Release)
-        run: flutter build apk --release
+      - name: Build Android Split APKs (smaller per ABI)
+        run: flutter build apk --release --split-per-abi
 
       - name: Build Android App Bundle (AAB)
         run: flutter build appbundle --release
@@ -508,15 +482,18 @@ jobs:
         with:
           name: ReadEase-Android-App
           path: |
-            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/*.apk
             build/app/outputs/bundle/release/app-release.aab
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: \${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest-android' }}
+          name: \${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'ReadEase Latest Android APK' }}
+          make_latest: 'true'
           files: |
-            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/*.apk
             build/app/outputs/bundle/release/app-release.aab
 `,
   },

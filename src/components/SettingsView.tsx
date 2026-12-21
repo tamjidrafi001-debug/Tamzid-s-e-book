@@ -1,4 +1,5 @@
 import type { AppThemeMode, ReaderSettings, ReadingFontFamily } from '../types';
+import { toBengaliDigits } from '../services/storage';
 
 interface SettingsViewProps {
   settings: ReaderSettings;
@@ -8,19 +9,24 @@ interface SettingsViewProps {
 
 const FONT_OPTIONS: Array<{ value: ReadingFontFamily; label: string; sample: string }> = [
   {
+    value: 'solaiman-lipi',
+    label: 'SolaimanLipi (জনপ্রিয় বাংলা ফন্ট)',
+    sample: 'আমার সোনার বাংলা — যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, ন্ত্র, স্থ্য, বিজ্ঞান',
+  },
+  {
     value: 'noto-sans-bengali',
     label: 'Noto Sans Bengali',
-    sample: 'আমার সোনার বাংলা — যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, ন্ত্র, স্থ্য',
+    sample: 'আমার সোনার বাংলা — যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, ন্ত্র, স্থ্য, বিজ্ঞান',
   },
   {
     value: 'noto-serif-bengali',
     label: 'Noto Serif Bengali',
-    sample: 'আমার সোনার বাংলা — যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, ন্ত্র, স্থ্য',
+    sample: 'আমার সোনার বাংলা — যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, ন্ত্র, স্থ্য, বিজ্ঞান',
   },
   {
     value: 'hind-siliguri',
     label: 'Hind Siliguri',
-    sample: 'আমার সোনার বাংলা — যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, ন্ত্র, স্থ্য',
+    sample: 'আমার সোনার বাংলা — যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, ন্ত্র, স্থ্য, বিজ্ঞান',
   },
   {
     value: 'lora',
@@ -40,13 +46,22 @@ export function SettingsView({
     { value: 'system', label: 'সিস্টেম' },
   ];
 
+  const sampleFontClass =
+    settings.defaultFontFamily === 'solaiman-lipi'
+      ? 'font-solaiman'
+      : settings.defaultFontFamily === 'noto-serif-bengali'
+        ? 'font-bengali-serif'
+        : settings.defaultFontFamily === 'lora'
+          ? 'font-lora'
+          : 'font-bengali-sans';
+
   return (
     <div className="mx-auto max-w-3xl px-5 py-8 md:px-8 md:py-10">
       <h1 className="text-2xl font-bold tracking-tight text-[#111827] dark:text-[#F2F5F7] md:text-3xl">
         গ্লোবাল সেটিংস
       </h1>
       <p className="mt-1.5 text-sm text-[#526071] dark:text-[#9BA7B4]">
-        থিম, ডিফল্ট বাংলা ফন্ট এবং পড়ার সময় স্ক্রিন আচরণ নির্ধারণ করুন।
+        থিম, ডিফল্ট SolaimanLipi বাংলা ফন্ট, অডিও পড়ার গতি এবং স্ক্রিন আচরণ নির্ধারণ করুন।
       </p>
 
       <div className="mt-8 divide-y divide-[#E4E7EC] rounded-2xl border border-[#E4E7EC] bg-white dark:divide-[#272F38] dark:border-[#272F38] dark:bg-[#161B20]">
@@ -88,7 +103,7 @@ export function SettingsView({
             ডিফল্ট পাঠের ফন্ট
           </label>
           <p className="mt-1 text-xs text-[#526071] dark:text-[#9BA7B4]">
-            EPUB রিডারে বাংলা টেক্সট ও যুক্তাক্ষর নিখুঁতভাবে দেখার জন্য ফন্ট নির্বাচন করুন।
+            বাংলা টেক্সট ও যুক্তাক্ষর নিখুঁতভাবে দেখার জন্য SolaimanLipi বা Noto ফন্ট নির্বাচন করুন।
           </p>
           <select
             id="default-font-select"
@@ -109,16 +124,34 @@ export function SettingsView({
           </select>
 
           <p
-            className={`mt-4 rounded-lg border border-[#E4E7EC] bg-[#F7F8FA] px-4 py-3 text-base text-[#111827] dark:border-[#272F38] dark:bg-[#11161B] dark:text-[#F2F5F7] ${
-              settings.defaultFontFamily === 'noto-serif-bengali'
-                ? 'font-bengali-serif'
-                : settings.defaultFontFamily === 'lora'
-                  ? 'font-lora'
-                  : 'font-bengali-sans'
-            }`}
+            className={`mt-4 rounded-lg border border-[#E4E7EC] bg-[#F7F8FA] px-4 py-3 text-base text-[#111827] dark:border-[#272F38] dark:bg-[#11161B] dark:text-[#F2F5F7] ${sampleFontClass}`}
           >
             {FONT_OPTIONS.find((f) => f.value === settings.defaultFontFamily)?.sample}
           </p>
+        </section>
+
+        {/* Default TTS rate */}
+        <section className="p-6">
+          <div className="flex items-center justify-between text-sm">
+            <h2 className="font-semibold text-[#111827] dark:text-[#F2F5F7]">
+              অডিও পড়ার গতি (TTS Speed)
+            </h2>
+            <span className="font-medium text-[#0F5C5C] tabular-nums dark:text-[#4BB3AC]">
+              {toBengaliDigits(settings.ttsRate.toFixed(2))}×
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-[#526071] dark:text-[#9BA7B4]">
+            PDF ও EPUB অডিও করে শোনার সময় পড়ার গতি নির্ধারণ করুন।
+          </p>
+          <input
+            type="range"
+            min={0.6}
+            max={1.8}
+            step={0.1}
+            value={settings.ttsRate}
+            onChange={(e) => onUpdate({ ...settings, ttsRate: Number(e.target.value) })}
+            className="mt-3 w-full accent-[#0F5C5C]"
+          />
         </section>
 
         {/* Toggles */}
@@ -192,7 +225,7 @@ export function SettingsView({
             অফলাইন প্রাইভেসি
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-[#526071] dark:text-[#9BA7B4]">
-            ReadEase কোনো বই, পড়ার ইতিহাস বা ব্যক্তিগত তথ্য সার্ভারে পাঠায় না। সব ডেটা কেবল
+            ReadEase কোনো বই, হাইলাইট বা পড়ার ইতিহাস সার্ভারে পাঠায় না। সব ডেটা কেবল
             আপনার ডিভাইসেই সংরক্ষিত থাকে।
           </p>
         </section>

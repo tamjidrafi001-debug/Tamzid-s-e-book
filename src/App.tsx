@@ -26,10 +26,12 @@ import {
   getFileHandle,
   loadBookmarks,
   loadBooks,
+  loadHighlights,
   loadSettings,
   saveBookmarks,
   saveBooks,
   saveFileHandle,
+  saveHighlights,
   saveSettings,
 } from './services/storage';
 import type {
@@ -38,7 +40,10 @@ import type {
   BookRecord,
   BookmarkRecord,
   EpubParsedBook,
+  HighlightColor,
+  HighlightRecord,
   ReaderSettings,
+  ReadingStatus,
 } from './types';
 
 interface OpenReaderSession {
@@ -64,6 +69,7 @@ export default function App() {
   const [route, setRoute] = useState<ActiveRoute>('library');
   const [books, setBooks] = useState<BookRecord[]>(() => loadBooks());
   const [bookmarks, setBookmarks] = useState<BookmarkRecord[]>(() => loadBookmarks());
+  const [highlights, setHighlights] = useState<HighlightRecord[]>(() => loadHighlights());
   const [settings, setSettings] = useState<ReaderSettings>(() => loadSettings());
 
   const [isPicking, setIsPicking] = useState(false);
@@ -79,6 +85,7 @@ export default function App() {
   // Persist changes to localStorage
   useEffect(() => saveBooks(books), [books]);
   useEffect(() => saveBookmarks(bookmarks), [bookmarks]);
+  useEffect(() => saveHighlights(highlights), [highlights]);
   useEffect(() => saveSettings(settings), [settings]);
 
   // Apply light/dark theme class on <html>
@@ -344,9 +351,24 @@ export default function App() {
     await deleteFileHandle(book.id);
     setBooks((prev) => prev.filter((b) => b.id !== book.id));
     setBookmarks((prev) => prev.filter((bm) => bm.bookId !== book.id));
+    setHighlights((prev) => prev.filter((hl) => hl.bookId !== book.id));
     if (missingFileBook?.id === book.id) {
       setMissingFileBook(null);
     }
+  };
+
+  const handleSetBookStatus = (bookId: string, status: ReadingStatus) => {
+    setBooks((prev) =>
+      prev.map((b) =>
+        b.id === bookId
+          ? {
+              ...b,
+              statusOverride: status,
+              progressPercent: status === 'finished' ? 100 : status === 'unread' ? 0 : b.progressPercent,
+            }
+          : b
+      )
+    );
   };
 
   const handleProgressChange = useCallback(
@@ -365,6 +387,7 @@ export default function App() {
                 lastUnit: unit,
                 totalUnits: total,
                 progressPercent: percent,
+                statusOverride: undefined,
                 lastOpenedAt: new Date().toISOString(),
               }
             : b
@@ -393,6 +416,33 @@ export default function App() {
     setBookmarks((prev) => prev.filter((b) => b.id !== id));
   };
 
+  const handleAddHighlight = (
+    unitIndex: number,
+    unitLabel: string,
+    quote: string,
+    color: HighlightColor,
+    note?: string
+  ) => {
+    if (!readerSession) return;
+    const hl: HighlightRecord = {
+      id: crypto.randomUUID(),
+      bookId: readerSession.book.id,
+      bookTitle: readerSession.book.title,
+      bookFormat: readerSession.book.format,
+      unitIndex,
+      unitLabel,
+      quote,
+      note,
+      color,
+      createdAt: new Date().toISOString(),
+    };
+    setHighlights((prev) => [hl, ...prev]);
+  };
+
+  const handleDeleteHighlight = (id: string) => {
+    setHighlights((prev) => prev.filter((h) => h.id !== id));
+  };
+
   const closeReader = () => {
     if (readerSession?.pdfDoc) {
       readerSession.pdfDoc.cleanup().catch(() => {});
@@ -410,11 +460,14 @@ export default function App() {
         settings={settings}
         isDarkTheme={isDarkTheme}
         bookmarks={bookmarks}
+        highlights={highlights}
         onClose={closeReader}
         onProgressChange={handleProgressChange}
         onUpdateSettings={setSettings}
         onAddBookmark={handleAddBookmark}
         onDeleteBookmark={handleDeleteBookmark}
+        onAddHighlight={handleAddHighlight}
+        onDeleteHighlight={handleDeleteHighlight}
       />
     );
   }
@@ -427,11 +480,14 @@ export default function App() {
         initialChapterIndex={readerSession.initialUnit}
         settings={settings}
         bookmarks={bookmarks}
+        highlights={highlights}
         onClose={closeReader}
         onProgressChange={handleProgressChange}
         onUpdateSettings={setSettings}
         onAddBookmark={handleAddBookmark}
         onDeleteBookmark={handleDeleteBookmark}
+        onAddHighlight={handleAddHighlight}
+        onDeleteHighlight={handleDeleteHighlight}
       />
     );
   }
@@ -513,6 +569,7 @@ export default function App() {
             onOpenBook={(book) => handleOpenSavedBook(book)}
             onRelinkBook={(book) => triggerFilePicker(book)}
             onRemoveBook={handleRemoveBook}
+            onSetBookStatus={handleSetBookStatus}
             onOpenCodeExplorer={() => setRoute('code')}
           />
         )}
@@ -520,9 +577,11 @@ export default function App() {
         {route === 'bookmarks' && (
           <BookmarksView
             bookmarks={bookmarks}
+            highlights={highlights}
             books={books}
             onOpenBookmark={(book, unitIndex) => handleOpenSavedBook(book, unitIndex)}
             onDeleteBookmark={handleDeleteBookmark}
+            onDeleteHighlight={handleDeleteHighlight}
           />
         )}
 

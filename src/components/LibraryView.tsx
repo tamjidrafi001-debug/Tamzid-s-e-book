@@ -1,15 +1,16 @@
 import {
+  AlertCircle,
   BookOpen,
+  CheckCircle2,
   FileText,
   FolderOpen,
   MoreVertical,
   RefreshCw,
   Trash2,
-  AlertCircle,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { BookRecord } from '../types';
-import { formatBytes, toBengaliDigits } from '../services/storage';
+import type { BookRecord, ReadingStatus } from '../types';
+import { formatBytes, getBookReadingStatus, toBengaliDigits } from '../services/storage';
 
 interface LibraryViewProps {
   books: BookRecord[];
@@ -20,8 +21,15 @@ interface LibraryViewProps {
   onOpenBook: (book: BookRecord) => void;
   onRelinkBook: (book: BookRecord) => void;
   onRemoveBook: (book: BookRecord) => void;
+  onSetBookStatus: (bookId: string, status: ReadingStatus) => void;
   onOpenCodeExplorer: () => void;
 }
+
+const STATUS_LABELS: Record<ReadingStatus, string> = {
+  reading: 'চলমান',
+  unread: 'অপঠিত',
+  finished: 'পড়া শেষ',
+};
 
 export function LibraryView({
   books,
@@ -32,14 +40,26 @@ export function LibraryView({
   onOpenBook,
   onRelinkBook,
   onRemoveBook,
+  onSetBookStatus,
   onOpenCodeExplorer,
 }: LibraryViewProps) {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'pdf' | 'epub'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | ReadingStatus>('all');
+  const [formatFilter, setFormatFilter] = useState<'all' | 'pdf' | 'epub'>('all');
 
-  const filteredBooks = books.filter((b) =>
-    filter === 'all' ? true : b.format === filter
-  );
+  const counts = {
+    all: books.length,
+    reading: books.filter((b) => getBookReadingStatus(b) === 'reading').length,
+    unread: books.filter((b) => getBookReadingStatus(b) === 'unread').length,
+    finished: books.filter((b) => getBookReadingStatus(b) === 'finished').length,
+  };
+
+  const filteredBooks = books.filter((b) => {
+    const matchesStatus =
+      statusFilter === 'all' ? true : getBookReadingStatus(b) === statusFilter;
+    const matchesFormat = formatFilter === 'all' ? true : b.format === formatFilter;
+    return matchesStatus && matchesFormat;
+  });
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-8 md:px-8 md:py-10">
@@ -63,7 +83,7 @@ export function LibraryView({
       )}
 
       {/* Header row */}
-      <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#111827] dark:text-[#F2F5F7] md:text-3xl">
             সাম্প্রতিক বই
@@ -74,24 +94,46 @@ export function LibraryView({
         </div>
 
         {books.length > 0 && (
-          <div className="flex items-center gap-1 rounded-lg bg-[#E9ECEF] p-1 dark:bg-[#1D242B]">
-            {(['all', 'pdf', 'epub'] as const).map((key) => {
-              const active = filter === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setFilter(key)}
-                  className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? 'bg-white text-[#111827] shadow-xs dark:bg-[#12161B] dark:text-[#F2F5F7]'
-                      : 'text-[#526071] hover:text-[#111827] dark:text-[#9BA7B4] dark:hover:text-[#F2F5F7]'
-                  }`}
-                >
-                  {key === 'all' ? 'সবগুলো' : key.toUpperCase()}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Status Filter */}
+            <div className="flex items-center gap-1 rounded-lg bg-[#E9ECEF] p-1 dark:bg-[#1D242B]">
+              {(
+                [
+                  { id: 'all', label: `সবগুলো (${toBengaliDigits(counts.all)})` },
+                  { id: 'reading', label: `চলমান (${toBengaliDigits(counts.reading)})` },
+                  { id: 'unread', label: `অপঠিত (${toBengaliDigits(counts.unread)})` },
+                  { id: 'finished', label: `পড়া শেষ (${toBengaliDigits(counts.finished)})` },
+                ] as const
+              ).map((tab) => {
+                const active = statusFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors tabular-nums ${
+                      active
+                        ? 'bg-white text-[#111827] shadow-xs dark:bg-[#12161B] dark:text-[#F2F5F7]'
+                        : 'text-[#526071] hover:text-[#111827] dark:text-[#9BA7B4] dark:hover:text-[#F2F5F7]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Format Filter */}
+            <select
+              aria-label="ফরম্যাট ফিল্টার"
+              value={formatFilter}
+              onChange={(e) => setFormatFilter(e.target.value as 'all' | 'pdf' | 'epub')}
+              className="rounded-lg border border-[#D4D9E0] bg-white px-3 py-1.5 text-xs font-medium text-[#111827] focus:border-[#0F5C5C] focus:outline-none dark:border-[#323C47] dark:bg-[#161B20] dark:text-[#F2F5F7]"
+            >
+              <option value="all">PDF ও EPUB</option>
+              <option value="pdf">শুধু PDF</option>
+              <option value="epub">শুধু EPUB</option>
+            </select>
           </div>
         )}
       </div>
@@ -104,8 +146,8 @@ export function LibraryView({
             </h2>
             <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#526071] dark:text-[#9BA7B4]">
               ফাইল কপি না করেই শুধুমাত্র পাথ ও রেফারেন্স সংরক্ষণ করে। এখানে সরাসরি আপনার
-              ডিভাইসের বই খুলে পড়ার অভিজ্ঞতা পরীক্ষা করুন অথবা সম্পূর্ণ Flutter প্রজেক্ট
-              (Riverpod, Hive, Material 3) ডাউনলোড করুন।
+              ডিভাইসের বই খুলে পড়া, অডিও শোনা (TTS) এবং হাইলাইট ও নোট করার অভিজ্ঞতা পরীক্ষা
+              করুন অথবা সম্পূর্ণ Flutter প্রজেক্ট ডাউনলোড করুন।
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <button
@@ -130,29 +172,29 @@ export function LibraryView({
           <div className="flex flex-col justify-center gap-5 border-t border-[#E4E7EC] pt-6 dark:border-[#272F38] md:col-span-5 md:border-t-0 md:border-l md:pt-0 md:pl-8">
             <div>
               <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F2F5F7]">
-                PDF রিডার ফিচার
+                অডিও পড়ে শোনানো (TTS) ও নোট
               </h3>
               <p className="mt-1 text-sm leading-relaxed text-[#526071] dark:text-[#9BA7B4]">
-                পেজ অনুযায়ী ও কন্টিনিউয়াস স্ক্রল, জুম, পেজ নম্বরে যাওয়া, সার্চ, অটো সেভ ও
-                ডার্ক মোডে রং উল্টে দেওয়ার অপশন।
+                বাংলা ও ইংরেজি বই পড়ে শোনানোর অডিও প্লেয়ার, গতি নিয়ন্ত্রণ এবং গুরুত্বপূর্ণ
+                অংশ হাইলাইট ও নোট সংরক্ষণ।
               </p>
             </div>
             <div>
               <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F2F5F7]">
-                EPUB ও বাংলা যুক্তাক্ষর
+                SolaimanLipi ও বাংলা যুক্তাক্ষর
               </h3>
               <p className="mt-1 text-sm leading-relaxed text-[#526071] dark:text-[#9BA7B4]">
-                TOC নেভিগেশন, ফন্ট সাইজ, লাইন স্পেসিং, মার্জিন, সাদা/সেপিয়া/কালো থিম এবং
-                Noto Sans Bengali ফন্ট।
+                SolaimanLipi, Noto Sans Bengali ও Noto Serif Bengali ফন্টে নিখুঁত যুক্তাক্ষর
+                রেন্ডারিং এবং সাদা/সেপিয়া/কালো থিম।
               </p>
             </div>
             <div>
               <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F2F5F7]">
-                সম্পূর্ণ অফলাইন ও নিরাপদ
+                স্বয়ংক্রিয় GitHub APK রিলিজ
               </h3>
               <p className="mt-1 text-sm leading-relaxed text-[#526071] dark:text-[#9BA7B4]">
-                কোনো ডেটা সার্ভারে যায় না; Android-এ persistable URI permission এবং
-                লোকাল স্টোরেজে Hive ব্যবহার করা হয়েছে।
+                প্রতি পুশে ছোট split-per-abi APK ও AAB তৈরি হয়ে সরাসরি GitHub Releases থেকে
+                ডাউনলোডের জন্য প্রস্তুত থাকে।
               </p>
             </div>
           </div>
@@ -165,7 +207,8 @@ export function LibraryView({
         <div className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {filteredBooks.map((book) => {
             const isPdf = book.format === 'pdf';
-            const percent = Math.round(book.progressPercent);
+            const status = getBookReadingStatus(book);
+            const percent = status === 'finished' ? 100 : Math.round(book.progressPercent);
             const menuOpen = menuOpenId === book.id;
 
             return (
@@ -223,7 +266,41 @@ export function LibraryView({
                       <MoreVertical className="h-4 w-4" />
                     </button>
                     {menuOpen && (
-                      <div className="absolute right-0 top-9 z-20 w-44 rounded-lg border border-[#E4E7EC] bg-white py-1 shadow-lg dark:border-[#272F38] dark:bg-[#1B2128]">
+                      <div className="absolute right-0 top-9 z-20 w-52 rounded-lg border border-[#E4E7EC] bg-white py-1 shadow-lg dark:border-[#272F38] dark:bg-[#1B2128]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpenId(null);
+                            onSetBookStatus(book.id, 'reading');
+                          }}
+                          className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs text-[#111827] hover:bg-[#F3F5F7] dark:text-[#F2F5F7] dark:hover:bg-[#252D36]"
+                        >
+                          <BookOpen className="h-3.5 w-3.5" />
+                          চলমান হিসেবে চিহ্নিত করুন
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpenId(null);
+                            onSetBookStatus(book.id, 'finished');
+                          }}
+                          className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs text-[#111827] hover:bg-[#F3F5F7] dark:text-[#F2F5F7] dark:hover:bg-[#252D36]"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          পড়া শেষ হিসেবে চিহ্নিত করুন
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpenId(null);
+                            onSetBookStatus(book.id, 'unread');
+                          }}
+                          className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs text-[#111827] hover:bg-[#F3F5F7] dark:text-[#F2F5F7] dark:hover:bg-[#252D36]"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          অপঠিত করুন
+                        </button>
+                        <div className="my-1 border-t border-[#E4E7EC] dark:border-[#272F38]" />
                         <button
                           type="button"
                           onClick={() => {
@@ -251,10 +328,12 @@ export function LibraryView({
                   </div>
                 </div>
 
-                <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#526071] tabular-nums dark:text-[#9BA7B4]">
-                  <span>{book.format.toUpperCase()}</span>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-[#526071] tabular-nums dark:text-[#9BA7B4]">
+                  <span>{STATUS_LABELS[status]}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{toBengaliDigits(percent)}% পড়া</span>
+                  <span>{toBengaliDigits(percent)}%</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{book.format.toUpperCase()}</span>
                   <span aria-hidden="true">·</span>
                   <span>{formatBytes(book.fileSize)}</span>
                 </div>

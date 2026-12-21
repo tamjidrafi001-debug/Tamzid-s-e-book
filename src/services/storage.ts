@@ -1,7 +1,14 @@
-import type { BookRecord, BookmarkRecord, ReaderSettings } from '../types';
+import type {
+  BookRecord,
+  BookmarkRecord,
+  HighlightRecord,
+  ReaderSettings,
+  ReadingStatus,
+} from '../types';
 
 const BOOKS_KEY = 'readease_books_v1';
 const BOOKMARKS_KEY = 'readease_bookmarks_v1';
+const HIGHLIGHTS_KEY = 'readease_highlights_v1';
 const SETTINGS_KEY = 'readease_settings_v1';
 
 const DB_NAME = 'readease_handles_db';
@@ -10,7 +17,7 @@ const STORE_HANDLES = 'file_handles';
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
   themeMode: 'light',
-  defaultFontFamily: 'noto-sans-bengali',
+  defaultFontFamily: 'solaiman-lipi',
   keepScreenAwake: false,
   pdfInvertInDark: false,
   pdfScrollMode: 'paged',
@@ -18,7 +25,16 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   epubFontSize: 18,
   epubLineHeight: 1.85,
   epubMarginX: 32,
+  ttsRate: 1.0,
 };
+
+export function getBookReadingStatus(book: BookRecord): ReadingStatus {
+  if (book.statusOverride) return book.statusOverride;
+  if (book.progressPercent >= 99) return 'finished';
+  const startedUnit = book.format === 'pdf' ? 1 : 0;
+  if (book.lastUnit > startedUnit) return 'reading';
+  return 'unread';
+}
 
 export function loadBooks(): BookRecord[] {
   try {
@@ -53,6 +69,25 @@ export function loadBookmarks(): BookmarkRecord[] {
 export function saveBookmarks(bookmarks: BookmarkRecord[]): void {
   try {
     localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks));
+  } catch {
+    // Ignore quota failures
+  }
+}
+
+export function loadHighlights(): HighlightRecord[] {
+  try {
+    const raw = localStorage.getItem(HIGHLIGHTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveHighlights(highlights: HighlightRecord[]): void {
+  try {
+    localStorage.setItem(HIGHLIGHTS_KEY, JSON.stringify(highlights));
   } catch {
     // Ignore quota failures
   }

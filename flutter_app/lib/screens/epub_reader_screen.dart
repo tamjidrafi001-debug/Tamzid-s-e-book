@@ -7,7 +7,9 @@ import '../models/reader_settings.dart';
 import '../services/epub_parser_service.dart';
 import '../services/file_picker_service.dart';
 import '../services/providers.dart';
+import '../services/tts_service.dart';
 import '../widgets/bookmark_sheet.dart';
+import '../widgets/highlight_sheet.dart';
 import '../widgets/missing_file_view.dart';
 import '../widgets/reader_toolbar.dart';
 
@@ -33,6 +35,7 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
   int _chapterIndex = 0;
   bool _loading = true;
   bool _missing = false;
+  bool _isSpeaking = false;
 
   @override
   void initState() {
@@ -43,8 +46,22 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
 
   @override
   void dispose() {
+    TtsService.instance.stop();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleTts() async {
+    if (_isSpeaking) {
+      await TtsService.instance.stop();
+      if (mounted) setState(() => _isSpeaking = false);
+      return;
+    }
+    if (_chapters.isEmpty) return;
+    final html = _chapters[_chapterIndex].html;
+    final rate = ref.read(settingsProvider).ttsRate;
+    setState(() => _isSpeaking = true);
+    await TtsService.instance.speak(html, rate: rate);
   }
 
   Future<void> _loadEpub() async {
@@ -80,6 +97,10 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
 
   void _goToChapter(int index) {
     if (_chapters.isEmpty) return;
+    if (_isSpeaking) {
+      TtsService.instance.stop();
+      _isSpeaking = false;
+    }
     final clamped = index.clamp(0, _chapters.length - 1);
     setState(() => _chapterIndex = clamped);
     if (_scrollController.hasClients) {
@@ -101,7 +122,7 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
           final notifier = ref.read(settingsProvider.notifier);
 
           return SafeArea(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -170,6 +191,20 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
                     onChanged: (v) =>
                         notifier.update(s.copyWith(epubHorizontalMargin: v)),
                   ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('অডিও পড়ার গতি (TTS)'),
+                      Text(s.ttsRate.toStringAsFixed(2)),
+                    ],
+                  ),
+                  Slider(
+                    value: s.ttsRate,
+                    min: 0.25,
+                    max: 1.0,
+                    divisions: 15,
+                    onChanged: (v) => notifier.update(s.copyWith(ttsRate: v)),
+                  ),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
                     value: s.defaultFontFamily,
@@ -179,6 +214,10 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
                       isDense: true,
                     ),
                     items: const [
+                      DropdownMenuItem(
+                        value: 'SolaimanLipi',
+                        child: Text('SolaimanLipi (বাংলা)'),
+                      ),
                       DropdownMenuItem(
                         value: 'NotoSansBengali',
                         child: Text('Noto Sans Bengali'),
@@ -218,6 +257,21 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
     );
   }
 
+  void _openHighlights() {
+    final chapterTitle =
+        _chapters.isNotEmpty ? _chapters[_chapterIndex].title : 'অধ্যায় ${_chapterIndex + 1}';
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => HighlightSheet(
+        book: widget.book,
+        currentUnit: _chapterIndex,
+        currentLabel: chapterTitle,
+        onJumpToUnit: _goToChapter,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
@@ -242,6 +296,16 @@ class _EpubReaderScreenState extends ConsumerState<EpubReaderScreen> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          IconButton(
+            onPressed: _toggleTts,
+            icon: Icon(_isSpeaking ? Icons.stop_circle_outlined : Icons.volume_up_outlined),
+            tooltip: _isSpeaking ? 'অডিও বন্ধ করুন' : 'পড়ে শোনান',
+          ),
+          IconButton(
+            onPressed: _openHighlights,
+            icon: const Icon(Icons.edit_note_outlined),
+            tooltip: 'হাইলাইট ও নোট',
+          ),
           IconButton(
             onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
             icon: const Icon(Icons.toc),

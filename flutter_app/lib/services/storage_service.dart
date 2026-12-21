@@ -1,6 +1,7 @@
 import 'package:hive_flutter/hive_flutter.dart';
 import '../models/book.dart';
 import '../models/bookmark.dart';
+import '../models/highlight.dart';
 import '../models/reader_settings.dart';
 
 class StorageService {
@@ -9,11 +10,13 @@ class StorageService {
 
   static const _booksBoxName = 'books_box';
   static const _bookmarksBoxName = 'bookmarks_box';
+  static const _highlightsBoxName = 'highlights_box';
   static const _settingsBoxName = 'settings_box';
   static const _settingsKey = 'global_settings';
 
   late Box<Book> _booksBox;
   late Box<Bookmark> _bookmarksBox;
+  late Box<Highlight> _highlightsBox;
   late Box<dynamic> _settingsBox;
 
   Future<void> init() async {
@@ -24,9 +27,13 @@ class StorageService {
     if (!Hive.isAdapterRegistered(2)) {
       Hive.registerAdapter(BookmarkAdapter());
     }
+    if (!Hive.isAdapterRegistered(3)) {
+      Hive.registerAdapter(HighlightAdapter());
+    }
 
     _booksBox = await Hive.openBox<Book>(_booksBoxName);
     _bookmarksBox = await Hive.openBox<Bookmark>(_bookmarksBoxName);
+    _highlightsBox = await Hive.openBox<Highlight>(_highlightsBoxName);
     _settingsBox = await Hive.openBox<dynamic>(_settingsBoxName);
   }
 
@@ -57,6 +64,25 @@ class StorageService {
         .map((b) => b.id)
         .toList();
     await _bookmarksBox.deleteAll(keysToRemove);
+  }
+
+  List<Highlight> getAllHighlights() {
+    final list = _highlightsBox.values.toList();
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
+
+  Future<void> saveHighlight(Highlight highlight) =>
+      _highlightsBox.put(highlight.id, highlight);
+
+  Future<void> deleteHighlight(String id) => _highlightsBox.delete(id);
+
+  Future<void> deleteHighlightsForBook(String bookId) async {
+    final keysToRemove = _highlightsBox.values
+        .where((h) => h.bookId == bookId)
+        .map((h) => h.id)
+        .toList();
+    await _highlightsBox.deleteAll(keysToRemove);
   }
 
   ReaderSettings loadSettings() {

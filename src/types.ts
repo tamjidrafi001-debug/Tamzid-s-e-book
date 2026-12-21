@@ -1,5 +1,9 @@
 export type BookFormat = 'pdf' | 'epub';
 
+export type ReadingStatus = 'unread' | 'reading' | 'finished';
+
+export type HighlightColor = 'yellow' | 'teal' | 'rose';
+
 export type AppThemeMode = 'system' | 'light' | 'dark';
 
 export type EpubThemeMode = 'white' | 'sepia' | 'black';
@@ -7,6 +11,7 @@ export type EpubThemeMode = 'white' | 'sepia' | 'black';
 export type PdfScrollMode = 'paged' | 'continuous';
 
 export type ReadingFontFamily =
+  | 'solaiman-lipi'
   | 'noto-sans-bengali'
   | 'noto-serif-bengali'
   | 'hind-siliguri'
@@ -30,6 +35,8 @@ export interface BookRecord {
   lastUnit: number;
   /** Progress from 0 to 100 */
   progressPercent: number;
+  /** Optional manual override for reading status filter */
+  statusOverride?: ReadingStatus;
   /** Last opened ISO timestamp */
   lastOpenedAt: string;
   /** Date added ISO timestamp */
@@ -50,6 +57,20 @@ export interface BookmarkRecord {
   createdAt: string;
 }
 
+export interface HighlightRecord {
+  id: string;
+  bookId: string;
+  bookTitle: string;
+  bookFormat: BookFormat;
+  /** 1-based page for PDF or 0-based chapter index for EPUB */
+  unitIndex: number;
+  unitLabel: string;
+  quote: string;
+  note?: string;
+  color: HighlightColor;
+  createdAt: string;
+}
+
 export interface ReaderSettings {
   themeMode: AppThemeMode;
   defaultFontFamily: ReadingFontFamily;
@@ -60,6 +81,7 @@ export interface ReaderSettings {
   epubFontSize: number;
   epubLineHeight: number;
   epubMarginX: number;
+  ttsRate: number;
 }
 
 export interface EpubTocItem {
