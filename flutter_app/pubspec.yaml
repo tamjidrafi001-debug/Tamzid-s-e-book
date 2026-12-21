@@ -79,7 +79,7 @@ flutter_launcher_icons:
   image_path: "assets/icon/readease_icon.png"
   adaptive_icon_background: "#0F5C5C"
   adaptive_icon_foreground: "assets/icon/readease_icon_foreground.png"
-  min_sdk_android: 21
+  min_sdk_android: 24
 
 # Run: dart run flutter_native_splash:create
 flutter_native_splash:

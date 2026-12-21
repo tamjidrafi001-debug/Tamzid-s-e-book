@@ -45,6 +45,23 @@ jobs:
           mkdir -p readease_build/android/app/src/main/kotlin/com/readease/readease
           cp flutter_app/android/app/src/main/kotlin/com/readease/readease/MainActivity.kt readease_build/android/app/src/main/kotlin/com/readease/readease/MainActivity.kt
           cp flutter_app/ios/Runner/Info.plist readease_build/ios/Runner/Info.plist
+          flutter --version
+          python3 - <<'PY'
+          import os, re
+          for path in ['readease_build/android/app/build.gradle.kts', 'readease_build/android/app/build.gradle']:
+              if not os.path.exists(path):
+                  continue
+              with open(path, 'r', encoding='utf-8') as f:
+                  txt = f.read()
+              new_txt = re.sub(r'minSdk\s*=\s*(?:flutter\.minSdkVersion|\d+)', 'minSdk = 24', txt)
+              new_txt = re.sub(r'minSdkVersion\s+(?:flutter\.minSdkVersion|\d+)', 'minSdkVersion 24', new_txt)
+              if new_txt != txt:
+                  with open(path, 'w', encoding='utf-8') as f:
+                      f.write(new_txt)
+                  print(f'Patched minSdk to 24 in {path}')
+              else:
+                  print(f'Checked {path} (no minSdk rewrite needed)')
+          PY
 
       - name: Generate ReadEase app icon & splash PNG assets
         working-directory: readease_build
@@ -170,16 +187,24 @@ jobs:
         run: |
           dart run flutter_launcher_icons || echo "Icon generation skipped; keeping default mipmap/ic_launcher"
           dart run flutter_native_splash:create || echo "Splash generation skipped"
+          dart run pdfrx:remove_wasm_modules || echo "WASM cleanup skipped"
 
       - name: Build Android Split APKs (smaller per ABI)
         working-directory: readease_build
         run: |
           set -o pipefail
-          flutter build apk --release --split-per-abi 2>&1 | tee /tmp/build_apk.log || {
+          flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm 2>&1 | tee /tmp/build_apk.log || {
+            echo "::error::flutter build apk failed — key error lines follow:"
+            grep -E "FAILURE:|What went wrong|^> |error:|Error:|Exception:|Execution failed|Caused by:" /tmp/build_apk.log | head -n 15 | while IFS= read -r line; do
+              echo "::error::${line:0:220}"
+            done
+            tail -n 30 /tmp/build_apk.log | while IFS= read -r line; do
+              echo "::warning::${line:0:220}"
+            done
             {
               echo "### flutter build apk failed"
               echo '```'
-              tail -n 80 /tmp/build_apk.log
+              tail -n 120 /tmp/build_apk.log
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -190,14 +215,25 @@ jobs:
         run: |
           set -o pipefail
           flutter build appbundle --release 2>&1 | tee /tmp/build_aab.log || {
+            echo "::error::flutter build appbundle failed — key error lines follow:"
+            grep -E "FAILURE:|What went wrong|^> |error:|Error:|Exception:|Execution failed|Caused by:" /tmp/build_aab.log | head -n 15 | while IFS= read -r line; do
+              echo "::error::${line:0:220}"
+            done
             {
               echo "### flutter build appbundle failed"
               echo '```'
-              tail -n 80 /tmp/build_aab.log
+              tail -n 120 /tmp/build_aab.log
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           }
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-failure-logs
+          path: /tmp/*.log
 
       - name: Upload downloadable APK & AAB artifacts
         uses: actions/upload-artifact@v4
