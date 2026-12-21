@@ -74,7 +74,7 @@ class ReadEaseApp extends ConsumerWidget {
           scrolledUnderElevation: 0.5,
           backgroundColor: Color(0xFFFFFFFF),
         ),
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           elevation: 0,
           color: const Color(0xFFFFFFFF),
           shape: RoundedRectangleBorder(
@@ -98,7 +98,7 @@ class ReadEaseApp extends ConsumerWidget {
           scrolledUnderElevation: 0.5,
           backgroundColor: Color(0xFF161B20),
         ),
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           elevation: 0,
           color: const Color(0xFF161B20),
           shape: RoundedRectangleBorder(

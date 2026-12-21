@@ -32,7 +32,6 @@ dependencies:
   # File picking & utilities
   file_picker: ^8.1.7
   uuid: ^4.5.1
-  intl: ^0.19.0
   wakelock_plus: ^1.2.10
 
   # PDF reader (paged & continuous scroll, zoom, search, page rendering)
@@ -40,8 +39,7 @@ dependencies:
 
   # EPUB parser & HTML rendering (Bengali HarfBuzz shaping via Flutter engine)
   epubx: ^4.0.0
-  archive: ^3.6.1
-  flutter_html: ^3.0.0-beta.2
+  flutter_html: ^3.0.0
 
   cupertino_icons: ^1.0.8
 
@@ -146,11 +144,11 @@ flutter_native_splash:
 `,
   },
   {
-    path: 'android/app/src/main/kotlin/com/readease/app/MainActivity.kt',
+    path: 'android/app/src/main/kotlin/com/readease/readease/MainActivity.kt',
     language: 'kotlin',
     category: 'native',
     descriptionBn: 'Android Persistable URI Permission ও কন্টেন্ট URI পড়ার জন্য নেটিভ MethodChannel',
-    content: `package com.readease.app
+    content: `package com.readease.readease
 
 import android.app.Activity
 import android.content.Intent
@@ -408,14 +406,16 @@ dart run flutter_native_splash:create
     path: '.github/workflows/build_release.yml',
     language: 'yaml',
     category: 'config',
-    descriptionBn: 'GitHub Actions — ট্যাগ পুশ করলে স্বয়ংক্রিয়ভাবে Android APK ও AAB বিল্ড করে GitHub Releases-এ ডাউনলোড লিংক তৈরি করে',
-    content: `name: Build & Release ReadEase
+    descriptionBn: 'GitHub Actions — push বা manual ক্লিকেই স্বয়ংক্রিয়ভাবে Android APK ও AAB বিল্ড করে ডাউনলোডের ব্যবস্থা করে',
+    content: `name: Build & Release ReadEase APK
 
 on:
+  workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -439,11 +439,65 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Generate icon & splash assets if missing
+        run: |
+          mkdir -p assets/icon assets/fonts
+          python3 - <<'PY'
+          import os, struct, zlib
+          def make_png(path, w, h, bg, fg):
+              if os.path.exists(path):
+                  return
+              rows = []
+              for y in range(h):
+                  row = bytearray([0])
+                  for x in range(w):
+                      cx, cy = abs(x - w/2), abs(y - h/2)
+                      in_book = (cx < w*0.26 and cy < h*0.18) and (cx > w*0.015 or cy > h*0.15)
+                      in_border = in_book and (cx > w*0.22 or cy > h*0.14 or cx < w*0.04)
+                      row.extend(fg if in_border else bg)
+                  rows.append(bytes(row))
+              raw = zlib.compress(b''.join(rows), 9)
+              def chunk(t, d):
+                  return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+              with open(path, 'wb') as f:
+                  f.write(b'\\x89PNG\\r\\n\\x1a\\n')
+                  f.write(chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)))
+                  f.write(chunk(b'IDAT', raw))
+                  f.write(chunk(b'IEND', b''))
+          teal = (15, 92, 92, 255)
+          white = (255, 255, 255, 255)
+          trans = (0, 0, 0, 0)
+          make_png('assets/icon/readease_icon.png', 512, 512, teal, white)
+          make_png('assets/icon/readease_icon_foreground.png', 512, 512, trans, white)
+          make_png('assets/icon/readease_splash.png', 512, 512, teal, white)
+          PY
+
+      - name: Download Bengali fonts if missing
+        run: |
+          mkdir -p assets/fonts
+          download_font() {
+            local file="$1" url="$2"
+            if [ ! -s "$file" ]; then
+              curl -fsSL "$url" -o "$file" || true
+            fi
+          }
+          download_font assets/fonts/NotoSansBengali-Regular.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSansBengali/NotoSansBengali-Regular.ttf"
+          download_font assets/fonts/NotoSansBengali-Medium.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSansBengali/NotoSansBengali-Medium.ttf"
+          download_font assets/fonts/NotoSansBengali-SemiBold.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSansBengali/NotoSansBengali-SemiBold.ttf"
+          download_font assets/fonts/NotoSansBengali-Bold.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSansBengali/NotoSansBengali-Bold.ttf"
+          download_font assets/fonts/NotoSerifBengali-Regular.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSerifBengali/NotoSerifBengali-Regular.ttf"
+          download_font assets/fonts/NotoSerifBengali-Bold.ttf "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSerifBengali/NotoSerifBengali-Bold.ttf"
+
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Generate launcher icons & splash screen
+        run: |
+          dart run flutter_launcher_icons || true
+          dart run flutter_native_splash:create || true
+
       - name: Build Android APK (Release)
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release
 
       - name: Build Android App Bundle (AAB)
         run: flutter build appbundle --release
@@ -451,18 +505,18 @@ jobs:
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: readease-android-builds
+          name: ReadEase-Android-App
           path: |
-            build/app/outputs/flutter-apk/*.apk
-            build/app/outputs/bundle/release/*.aab
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/app/outputs/flutter-apk/*.apk
-            build/app/outputs/bundle/release/*.aab
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
 `,
   },
 ];

@@ -1,0 +1,86 @@
+name: readease
+description: "ReadEase — Offline-first Bengali & English PDF/EPUB e-book reader."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State management
+  flutter_riverpod: ^2.6.1
+
+  # Local storage (fast NoSQL, no codegen required with manual adapters)
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  path_provider: ^2.1.5
+  path: ^1.9.1
+
+  # File picking & utilities
+  file_picker: ^8.1.7
+  uuid: ^4.5.1
+  wakelock_plus: ^1.2.10
+
+  # PDF reader (paged & continuous scroll, zoom, search, page rendering)
+  pdfrx: ^1.0.99
+
+  # EPUB parser & HTML rendering (Bengali HarfBuzz shaping via Flutter engine)
+  epubx: ^4.0.0
+  flutter_html: ^3.0.0
+
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.2
+  flutter_native_splash: ^2.4.4
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/icon/
+
+  fonts:
+    - family: NotoSansBengali
+      fonts:
+        - asset: assets/fonts/NotoSansBengali-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/NotoSansBengali-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/NotoSansBengali-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/NotoSansBengali-Bold.ttf
+          weight: 700
+    - family: NotoSerifBengali
+      fonts:
+        - asset: assets/fonts/NotoSerifBengali-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/NotoSerifBengali-Bold.ttf
+          weight: 700
+
+# Run: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/icon/readease_icon.png"
+  adaptive_icon_background: "#0F5C5C"
+  adaptive_icon_foreground: "assets/icon/readease_icon_foreground.png"
+  min_sdk_android: 21
+
+# Run: dart run flutter_native_splash:create
+flutter_native_splash:
+  color: "#F7F8FA"
+  color_dark: "#0E1114"
+  image: assets/icon/readease_splash.png
+  android_12:
+    image: assets/icon/readease_splash.png
+    color: "#F7F8FA"
+    color_dark: "#0E1114"
