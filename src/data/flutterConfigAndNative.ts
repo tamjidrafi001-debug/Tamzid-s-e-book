@@ -30,7 +30,7 @@ dependencies:
   path: ^1.9.1
 
   # File picking & utilities
-  file_picker: ">=8.1.7 <14.0.0"
+  file_picker: ">=8.1.7 <11.0.0"
   uuid: ^4.5.1
   wakelock_plus: ^1.2.10
 

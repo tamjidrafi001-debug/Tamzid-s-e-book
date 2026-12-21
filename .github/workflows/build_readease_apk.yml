@@ -126,11 +126,31 @@ jobs:
 
       - name: Install Flutter packages
         working-directory: readease_build
-        run: flutter pub get
+        run: |
+          set -o pipefail
+          flutter pub get 2>&1 | tee /tmp/pub_get.log || {
+            {
+              echo "### flutter pub get failed"
+              echo '```'
+              tail -n 60 /tmp/pub_get.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
 
       - name: Run Flutter static check (warnings allowed)
         working-directory: readease_build
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee /tmp/analyze.log || {
+            {
+              echo "### flutter analyze failed"
+              echo '```'
+              tail -n 80 /tmp/analyze.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
 
       - name: Generate launcher icons & splash screen
         working-directory: readease_build
