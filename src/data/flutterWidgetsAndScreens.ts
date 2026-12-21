@@ -1111,7 +1111,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     if (doc == null || _currentPage < 1 || _currentPage > doc.pages.length) return;
 
     try {
-      final pageText = await doc.pages[_currentPage - 1].loadStructuredText();
+      final pageText = await doc.pages[_currentPage - 1].loadText();
       final text = pageText.fullText.trim();
       if (!mounted) return;
       if (text.isEmpty) {

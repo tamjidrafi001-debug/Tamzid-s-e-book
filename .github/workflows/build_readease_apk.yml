@@ -38,7 +38,7 @@ jobs:
         run: |
           rm -rf readease_build
           flutter create --org com.readease --project-name readease --platforms=android,ios readease_build
-          rm -rf readease_build/lib
+          rm -rf readease_build/lib readease_build/test
           cp -r flutter_app/lib readease_build/lib
           cp flutter_app/pubspec.yaml readease_build/pubspec.yaml
           cp flutter_app/android/app/src/main/AndroidManifest.xml readease_build/android/app/src/main/AndroidManifest.xml
@@ -151,7 +151,11 @@ jobs:
         working-directory: readease_build
         run: |
           set -o pipefail
-          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee /tmp/analyze.log || {
+          flutter analyze --no-fatal-infos --no-fatal-warnings lib 2>&1 | tee /tmp/analyze.log || {
+            echo "::error::flutter analyze failed — see Summary for full output"
+            grep -E "error •|  error -" /tmp/analyze.log | head -n 10 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
             {
               echo "### flutter analyze failed"
               echo '```'
